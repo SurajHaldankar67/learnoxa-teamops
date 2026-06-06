@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block title %}{{ form_title|default:"Task Form" }}{% endblock %}
+{% block page_title %}{{ form_title|default:"Task Form" }}{% endblock %}
+
+{% block content %}
+
+<div class="bg-white p-6 rounded border max-w-3xl">
+
+    <h2 class="text-2xl font-bold mb-6">
+        {{ form_title|default:"Task Form" }}
+    </h2>
+
+    <form method="post"
+          class="space-y-5">
+        {% csrf_token %}
+
+        {% if form.errors %}
+        <div class="bg-red-50 border border-red-300 text-red-700 p-4 rounded">
+            Please correct the errors below.
+        </div>
+        {% endif %}
+
+        <div>
+            <label class="block font-medium mb-2">
+                Title
+            </label>
+
+            {{ form.title }}
+            {{ form.title.errors }}
+        </div>
+
+        <div>
+            <label class="block font-medium mb-2">
+                Description
+            </label>
+
+            {{ form.description }}
+            {{ form.description.errors }}
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+            <div>
+                <label class="block font-medium mb-2">
+                    Team
+                </label>
+
+                {{ form.team }}
+                {{ form.team.errors }}
+            </div>
+
+            <div>
+                <label class="block font-medium mb-2">
+                    Assignee
+                </label>
+
+                {{ form.assignee }}
+                {{ form.assignee.errors }}
+            </div>
+
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+            <div>
+                <label class="block font-medium mb-2">
+                    Due Date
+                </label>
+
+                {{ form.due_date }}
+                {{ form.due_date.errors }}
+            </div>
+
+            <div>
+                <label class="block font-medium mb-2">
+                    Priority
+                </label>
+
+                {{ form.priority }}
+                {{ form.priority.errors }}
+            </div>
+
+        </div>
+
+        <div>
+            <label class="block font-medium mb-2">
+                Weight Percentage
+            </label>
+
+            {{ form.weight_percentage }}
+            {{ form.weight_percentage.errors }}
+
+            <p class="text-sm text-gray-600 mt-1">
+                Use this to calculate project progress.
+            </p>
+        </div>
+
+        <div>
+            <label class="block font-medium mb-2">
+                Blocked By / Dependency
+            </label>
+
+            {{ form.blocked_by }}
+            {{ form.blocked_by.errors }}
+
+            <p class="text-sm text-gray-600 mt-1">
+                Select another task if this task cannot start until that task is complete.
+            </p>
+        </div>
+
+        {% if form.remarks %}
+        <div>
+            <label class="block font-medium mb-2">
+                Remarks
+            </label>
+
+            {{ form.remarks }}
+            {{ form.remarks.errors }}
+        </div>
+        {% endif %}
+
+        <div class="flex flex-wrap gap-3">
+
+            <button type="submit"
+                    class="bg-slate-900 text-white px-6 py-3 rounded min-h-11">
+                {{ submit_label|default:"Save Task" }}
+            </button>
+
+            <a href="{% url 'task_list' %}"
+               class="bg-gray-200 text-gray-900 px-6 py-3 rounded min-h-11">
+                Cancel
+            </a>
+
+        </div>
+
+    </form>
+
+</div>
+
+{% endblock %}

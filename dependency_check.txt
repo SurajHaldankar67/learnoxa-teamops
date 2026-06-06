@@ -1,0 +1,9 @@
+if (
+    status == "In Progress"
+    and not DependencyService.can_start(task)
+):
+
+    raise ValueError(
+        f"Blocked by: "
+        f"{task.blocked_by.title}"
+    )

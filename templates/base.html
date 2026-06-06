@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Mentiova{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen text-gray-900">
+<div class="min-h-screen md:flex">
+    <aside class="hidden md:flex md:w-64 bg-slate-900 text-white min-h-screen flex-col">
+        <div class="p-6 text-2xl font-bold border-b border-slate-700">Mentiova</div>
+        <div class="p-4 text-sm border-b border-slate-700">
+            <span>Notifications</span>
+            <span class="ml-2 bg-red-600 text-white px-2 py-1 rounded">{{ unread_notifications }}</span>
+        </div>
+        <nav class="p-4 space-y-2 flex-1">
+            <a href="{% url 'dashboard' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Dashboard</a>
+            <a href="{% url 'task_list' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Tasks</a>
+            <a href="{% url 'notification_list' %}" class="block px-4 py-3 rounded hover:bg-slate-700">
+                Notifications
+                {% if unread_notifications %}
+                <span class="ml-2 bg-red-600 text-white px-2 py-1 rounded">{{ unread_notifications }}</span>
+                {% endif %}
+            </a>
+            {% if is_ceo %}
+            <a href="{% url 'standups' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Team Standups</a>
+            {% endif %}
+        </nav>
+        {% if request.user.is_authenticated %}
+        <form method="post" action="{% url 'logout' %}" class="p-4 border-t border-slate-700">
+            {% csrf_token %}
+            <button type="submit" class="w-full text-left px-4 py-3 rounded hover:bg-red-700">Logout</button>
+        </form>
+        {% endif %}
+    </aside>
+
+    <main class="flex-1 pb-24 md:pb-0">
+        <header class="bg-white border-b p-5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div>
+                    <h1 class="text-2xl font-bold">{% block page_title %}Dashboard{% endblock %}</h1>
+                    {% if request.user.is_authenticated %}
+                    <p class="text-sm text-gray-600 mt-1">
+                        Logged in as {{ request.user.get_full_name|default:request.user.username }}
+                    </p>
+                    {% endif %}
+                </div>
+                {% if request.user.is_authenticated %}
+                <div class="text-sm">
+                    <span class="bg-slate-100 border px-3 py-2 rounded">Unread alerts: {{ unread_notifications }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </header>
+
+        <section class="p-4 md:p-6">
+            {% if messages %}
+            <div class="space-y-3 mb-6">
+                {% for message in messages %}
+                <div class="bg-white border p-4 rounded {% if message.tags == 'error' %}border-red-300 text-red-700{% endif %}">
+                    {{ message }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% block content %}{% endblock %}
+        </section>
+    </main>
+</div>
+
+{% if request.user.is_authenticated %}
+<nav class="fixed bottom-0 left-0 right-0 bg-slate-900 text-white md:hidden border-t border-slate-700">
+    <div class="grid {% if is_ceo %}grid-cols-5{% else %}grid-cols-4{% endif %} text-center text-sm">
+        <a href="{% url 'dashboard' %}" class="py-3">Dashboard</a>
+        <a href="{% url 'task_list' %}" class="py-3">Tasks</a>
+        <a href="{% url 'notification_list' %}" class="py-3">Alerts</a>
+        {% if is_ceo %}
+        <a href="{% url 'standups' %}" class="py-3">Standups</a>
+        {% endif %}
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="w-full py-3">Logout</button>
+        </form>
+    </div>
+</nav>
+{% endif %}
+</body>
+</html>

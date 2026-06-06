@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Notifications{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="bg-white p-6 rounded border">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
+        <div>
+            <h2 class="text-2xl font-bold">Notifications</h2>
+            <p class="text-gray-600 mt-1">{{ unread_count }} unread alert{{ unread_count|pluralize }}.</p>
+        </div>
+        <form method="post" action="{% url 'notification_mark_all_read' %}">
+            {% csrf_token %}
+            <button type="submit" class="bg-slate-900 text-white px-5 py-3 rounded min-h-11">
+                Mark All Read
+            </button>
+        </form>
+    </div>
+
+    <div class="space-y-3">
+        {% for notification in notifications %}
+        <div class="border rounded p-4 {% if not notification.is_read %}bg-blue-50 border-blue-200{% endif %}">
+            <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
+                <div>
+                    <p class="font-medium">{{ notification.message }}</p>
+                    <p class="text-sm text-gray-600 mt-1">{{ notification.created_at }}</p>
+                </div>
+                {% if not notification.is_read %}
+                <form method="post" action="{% url 'notification_mark_read' notification.id %}">
+                    {% csrf_token %}
+                    <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded min-h-11">
+                        Mark Read
+                    </button>
+                </form>
+                {% else %}
+                <span class="text-sm bg-gray-100 text-gray-700 px-3 py-2 rounded">Read</span>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <p>No notifications yet.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

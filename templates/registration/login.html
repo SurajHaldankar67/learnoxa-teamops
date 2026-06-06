@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Login{% endblock %}
+{% block page_title %}Login{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto bg-white p-8 rounded border">
+    <h2 class="text-2xl font-bold mb-6">Sign in to Mentiova</h2>
+    <form method="post" class="space-y-5">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+        <div class="bg-red-50 border border-red-300 text-red-700 p-4 rounded">
+            {{ form.non_field_errors }}
+        </div>
+        {% endif %}
+        <div>
+            <label for="{{ form.username.id_for_label }}" class="block font-medium mb-2">Username</label>
+            <input type="text" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" required autofocus class="w-full border border-gray-300 rounded p-3 text-base min-h-11">
+            {{ form.username.errors }}
+        </div>
+        <div>
+            <label for="{{ form.password.id_for_label }}" class="block font-medium mb-2">Password</label>
+            <input type="password" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}" required class="w-full border border-gray-300 rounded p-3 text-base min-h-11">
+            {{ form.password.errors }}
+        </div>
+        <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded min-h-11">Login</button>
+    </form>
+</div>
+{% endblock %}

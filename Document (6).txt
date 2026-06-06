@@ -1,0 +1,180 @@
+I'll analyze both documents to extract the essential MVP requirements and create a streamlined execution plan. Let me first read the uploaded document for context.
+Here is the refined, MVP-focused execution plan — stripped of over-engineering and fortified with what was missing.
+
+---
+
+MENTIOVA MVP — STREAMLINED EXECUTION PLAN
+
+Internal Team Reporting & Project Tracking System
+Target: Working MVP by June 24, 2026 | Current: June 5, 2026 (19 days remaining)
+
+---
+
+What Changed & Why
+
+Removed (Over-Engineered for 5 Users):
+- Docker + Nginx + Gunicorn ? Run with `python manage.py runserver` or Gunicorn directly
+- Selectors layer ? Query directly in views/services for simple filters
+- Notification polling center ? Simple badge, refresh to see new alerts
+- Complex reporting module ? CEO dashboard + task list is sufficient
+- Milestone system ? Task dependencies replace this for MVP
+- Chart.js / visual charts ? Progress bars are enough
+- PDF/Excel export ? Not needed for internal use
+- Email notifications ? In-app alerts only
+- Full audit log UI ? Simple table for CEO review
+- API design (DRF) ? No external consumers
+
+Added (What Was Missing):
+- Task Dependencies — Prevents false GO status
+- Critical Path View — CEO sees "3 tasks blocking launch" not just "74% complete"
+- Readiness Score — Separate from task completion % (e.g., Dev 100%, Testing 50%, Docs 20% = Readiness 57%)
+- CEO Readiness Checklist — 5 manual checkboxes (Dev Complete, Testing Complete, Deployment Ready, Documentation Ready, No Critical Bugs) that CEO must confirm before GO turns green
+- CEO Action Center — Top widget: "Immediate Attention Required" with overdue/blocked/due-tomorrow/critical-path counts
+- Daily Standup System — Each member submits Yesterday/Today/Blockers; CEO views all
+- Manual GO Confirmation — Even at 100% tasks, CEO must click "Confirm Project Ready" — prevents false positives
+
+---
+
+THE 27 PHRASES
+
+Phase 1: Foundation (Phrases 1–5)
+
+Phrase 1 — Initialize Django Project with Custom User
+Initialize Django 5+ project `mentiova`. Create custom `User` extending `AbstractUser` before first migration. Fields: `department` (Operations/Technical), `designation`, `mobile`, `is_active_member`. Configure PostgreSQL. Use `django-environ` for env vars. Create only 4 apps: `accounts`, `tasks`, `dashboard`, `core`.
+
+Phrase 2 — Create Department, Designation, and TeamMember Models
+`Department`: name (Operations, Technical). `Designation`: name, department, level, can_create_tasks, can_assign_tasks. `TeamMember` extends User with department FK, designation FK, mobile, joining_date, is_active. Seed data migration: Amit (CEO), Vishal (Operations), Ishita (Operations), Suraj (Technical Lead), Ritik (Developer).
+
+Phrase 3 — Set Up Tailwind CSS + Alpine.js + Base Template
+Install `django-tailwind`. Base template `base.html` with Tailwind CDN, Alpine.js CDN, mobile-responsive sidebar (bottom bar on mobile, left on desktop), large buttons (min 44px), clear typography, no animations. Navigation: Dashboard, Tasks, Team (CEO only), Logout. Simple notification badge (no polling).
+
+Phrase 4 — Implement Django Authentication & Role-Based Access
+`LoginView`, `LogoutView` with Tailwind forms. `UserPassesTestMixin` for CEO-only routes. `IsCEO`, `IsMember` checks. Management command `python manage.py seed_team` creates all 5 users. `login_required` on all routes.
+
+Phrase 5 — Create Core Utility: AuditLog & Simple Notification
+`AuditLog`: action, user, target, old_value, new_value, timestamp. `SimpleNotification`: user, message, is_read, created_at. Helper functions `log_action()`, `notify_user()`. Display as simple dashboard alerts (refresh to see new).
+
+---
+
+Phase 2: Task System (Phrases 6–12)
+
+Phrase 6 — Create Task Model with Dependencies
+`Task`: title, description, assignee (FK User), assigned_by (FK User), team (Operations/Technical), start_date, due_date, completion_date, status (Pending/In Progress/Blocked/Completed), weight_percentage, priority (Low/Medium/High/Critical), remarks, blocked_by (FK Task, null=True — TASK DEPENDENCY). Properties: `is_overdue`, `is_blocked_by_others`, `get_status_color` (??/??). Validation: weight > 0, total project weights sum to 100%.
+
+Phrase 7 — Create Task Service Layer
+`TaskService.create_task()` — creates task, logs audit, notifies assignee. `TaskService.update_status()` — updates status, checks dependencies, creates audit log. `TaskService.complete_task()` — marks complete, checks if blocking tasks done, triggers GO check. `TaskService.block_task()` — sets Blocked, notifies CEO + team lead. All wrapped in `@transaction.atomic`.
+
+Phrase 8 — Implement Task Dependency Logic
+Before marking task "In Progress", verify all `blocked_by` tasks are "Completed". If not, error: "Cannot start — waiting on: [Task Name]". CEO Dashboard shows "Critical Path View": tasks blocking others (orange highlight). Add `get_blocking_tasks()` to Task model.
+
+Phrase 9 — Create Task Views (CRUD + Status Updates)
+`TaskListView` — members see own, CEO sees all; filter by status/priority; paginated 25/page. `TaskCreateView` — CEO only; assignee dropdown, weight slider, dependency selector. `TaskDetailView` — full info, status history, remarks, dependency chain. `TaskStatusUpdateView` — inline status change (Alpine.js dropdown, no reload). `TaskCompleteView` — member marks complete; triggers dependency check + GO check.
+
+Phrase 10 — Create Task Forms with Dependency Selection
+`TaskCreateForm`: title, description, team (triggers assignee filter via Alpine.js), assignee, weight slider (1-100, live total check), due_date, priority, blocked_by (multiselect of existing tasks). `TaskStatusUpdateForm`: status dropdown, remarks. `TaskFilterForm`: status, priority, team, assignee, overdue checkbox. All Tailwind-styled, large inputs.
+
+Phrase 11 — Create Task Templates (List, Detail, Form)
+`task_list.html`: filter bar, task cards in responsive grid (1 col mobile, 2 tablet, 3 desktop), each showing title, assignee, due date countdown, ??/?? status circle, priority badge, weight %, dependency warning icon. `task_detail.html`: header, description, dependency chain visualization ("Blocked by: Task A ? Task B"), status timeline, remarks, action buttons. `task_form.html`: large form with Alpine.js dynamic assignee loading.
+
+Phrase 12 — Implement Time Tracking & Overdue Logic
+Every task shows: Created Date, Due Date, Remaining Days (Due - Today). If overdue: red highlight, ? Overdue badge, appears in CEO "Immediate Attention" widget. Daily management command `check_overdue` (run via cron or manual) marks overdue and notifies assignee + CEO. Overdue tasks auto-appear in dashboard risk section.
+
+---
+
+Phase 3: GO/NO-GO Engine & Readiness (Phrases 13–17)
+
+Phrase 13 — Build GO/NO-GO Status Engine with Readiness Checklist
+`check_go_status(project)` returns GO only when: (1) All tasks completed (100% weight), (2) All dependencies resolved, (3) No Critical priority tasks pending, (4) CEO manually verifies Readiness Checklist — Development Complete, Testing Complete, Deployment Ready, Documentation Ready, No Critical Bugs (5 checkboxes). `ProjectReadiness` model: project FK, 5 booleans, verified_by (CEO), verified_at. Status remains NO-GO (Red) until ALL conditions met + CEO clicks "Confirm Readiness".
+
+Phrase 14 — Create Project Readiness Score
+Calculate Readiness % (not just task completion %). Formula: (Completed Task Weight + Checklist Weight) / Total Weight × 100. Display breakdown: Development 100%, Testing 50%, Documentation 20% ? Readiness: 57%. Prevents false positives where tasks are done but product isn't ready.
+
+Phrase 15 — Implement Critical Path View
+`get_critical_path()` identifies tasks that are: (a) "Blocked", or (b) blocking other incomplete tasks, or (c) Critical priority and not completed, or (d) Overdue. Display in CEO Dashboard as "?? Launch Blockers" section. Show count: "3 tasks blocking launch" instead of just "74% completed".
+
+Phrase 16 — Build CEO Action Center (Top Widget)
+"Immediate Attention Required" widget at VERY TOP of CEO Dashboard: Overdue tasks count (red badge), Blocked tasks count (orange badge), Tasks due tomorrow count (yellow badge), Critical path tasks count (purple badge). Each clickable, navigates to filtered task list. Updates on every page load (no polling).
+
+Phrase 17 — Create Manual GO/NO-GO Toggle with CEO Verification
+Even at 100% tasks complete, GO requires CEO to: (1) Review Readiness Checklist (all 5 checked), (2) Click "Confirm Project Ready", (3) System changes to GO (Green ?). If CEO unchecks any item, status reverts to NO-GO. Audit log records every manual change with CEO name and timestamp.
+
+---
+
+Phase 4: Dashboards (Phrases 18–22)
+
+Phrase 18 — Build CEO Dashboard (Single Screen)
+`ceo_dashboard.html`: (1) GO/NO-GO Banner (massive, full-width, Red or Google Green), (2) Action Center (overdue/blocked/due-tomorrow/critical-path counts), (3) Project Health Cards — Days Remaining (large, red if < 7), Overall Progress Bar, Readiness Score (more important than progress), Tasks Completed/Pending/Blocked, (4) Team Progress — Vishal card, Ishita card, Suraj card, Ritik card (individual completion %), Team comparison bar, (5) Risk Section — Overdue table (red), Blocked table (orange, shows what's blocking), High Priority Pending (purple), Critical Path (launch blockers), (6) Recent Activity (last 20 audit log entries), (7) Readiness Checklist (CEO check/uncheck, affects GO status).
+
+Phrase 19 — Build Member Dashboard (Individual View)
+`member_dashboard.html`: (1) Welcome header, (2) Daily Standup Widget — Yesterday/Today/Blockers textareas + Submit, (3) My Stats — Assigned/Completed/Pending/Blocked counts, My Completion % (circular progress), (4) My Tasks table (sortable by due date, filterable by status), (5) Quick Actions — large buttons: Update Progress, Add Remark, Mark Complete, (6) Days Remaining (prominent, red if < 7).
+
+Phrase 20 — Create Daily Standup System
+`StandupEntry` model: user, yesterday_text, today_text, blockers_text, date, created_at. One entry per user per day. CEO views all standups in "Team Standups" page. Standups appear in audit log. Template: simple form with 3 textareas, submit saves, shows history.
+
+Phrase 21 — Implement Simple Progress Calculation (No Selectors)
+`calculate_project_progress()` — sum completed weights / total weights × 100. `calculate_team_progress(team_name)` — same for team. `calculate_member_progress(user_id)` — same for individual. Cache for 5 minutes using Django cache. Call from dashboard view, pass to template context.
+
+Phrase 22 — Create Dashboard URL Routing & Navigation
+`/dashboard/` — redirects based on role (CEO ? CEO dashboard, Member ? Member dashboard). `/standups/` — CEO views all team standups. `/readiness/` — CEO views/edits readiness checklist. Navigation highlights active page, shows unread notification count (simple, no polling).
+
+---
+
+Phase 5: UI/UX & Responsiveness (Phrases 23–25)
+
+Phrase 23 — Implement Cognitive Friction-Free Design System
+Buttons: min 44px height, min 120px width on mobile, clear labels, no icons-only. Typography: system font, 16px base, 1.5 line height, high contrast. Colors: Red (#DC2626) for NO-GO/overdue, Green (#16A34A) for GO/completed, Orange (#EA580C) for blocked, Purple (#9333EA) for critical. Spacing: 16px minimum padding. NO animations, NO gradients, NO shadows. Mobile: bottom nav bar, full-width cards. Desktop: left sidebar, multi-column grids.
+
+Phrase 24 — Build Responsive Task Cards & Forms
+Task cards: full-width mobile, 2-col tablet, 3-col desktop. Status circle (??/??) always visible, 24px. Due date: large text, red if overdue, orange if due today. Forms: single column mobile, labels above inputs, large touch targets. Filter bar: collapsible mobile, horizontal desktop.
+
+Phrase 25 — Optimize for < 1 Second Page Load
+Database indexes on: `Task.assignee`, `Task.status`, `Task.due_date`, `Task.priority`, `Task.team`. `select_related` on assignee, assigned_by. `prefetch_related` on attachments. Dashboard: cache progress calculations 5 minutes. Verify < 10 queries per page with `django-debug-toolbar`. Compress static files, use WhiteNoise in production.
+
+---
+
+Phase 6: Testing & Seed Data (Phrases 26–27)
+
+Phrase 26 — Create Seed Data & Management Commands
+`python manage.py seed_team` — creates Amit, Vishal, Ishita, Suraj, Ritik with correct roles. `python manage.py seed_tasks` — creates 10-15 sample tasks with realistic weights, due dates, dependencies. `python manage.py seed_standups` — creates sample standup entries. Seed data allows immediate testing of dashboard, GO/NO-GO logic, progress calculations.
+
+Phrase 27 — Write Core Tests (Not Full Coverage)
+`tasks/tests.py`: Task creation with weight validation, GO/NO-GO logic (all complete = GO, one pending = NO-GO), dependency blocking (cannot complete if blocker incomplete), overdue detection (due_date < today = overdue), readiness checklist (unchecked item = NO-GO even at 100% tasks), role-based access (member cannot access CEO views). `accounts/tests.py`: Login/logout, CEO sees all tasks / member sees only own, seed command creates 5 users.
+
+---
+
+Execution Summary
+
+Phase	Phrases	Focus	Est. Time	
+Foundation	1–5	Project, Users, Auth, Base UI	3h	
+Task System	6–12	Models, Services, Dependencies, Views	5h	
+GO/NO-GO	13–17	Readiness, Critical Path, Action Center	4h	
+Dashboards	18–22	CEO + Member views, Standups	5h	
+UI/UX	23–25	Design system, Responsive, Performance	3h	
+Testing	26–27	Seed data, Core tests	2h	
+TOTAL	1–27	Working MVP	22h	
+
+---
+
+Success Criteria
+
+1. Amit opens one screen and sees: GO/NO-GO status, what's blocking launch, team progress, readiness checklist
+2. Vishal, Ishita, Suraj, Ritik see their tasks, update status, submit standups, mark tasks complete
+3. System prevents GO until: 100% tasks complete + dependencies resolved + CEO manually confirms readiness checklist
+4. No task can be marked complete if blocking another incomplete task
+5. Page loads in < 1 second on standard hardware
+6. Works on mobile and desktop
+7. Deployed and usable by June 24, 2026
+
+---
+
+Technology Stack
+
+- Backend: Django 5+, Django ORM, Django Authentication
+- Frontend: Django Templates, Tailwind CSS, Alpine.js
+- Database: PostgreSQL
+- Permissions: Django Groups + Custom Mixins
+- No Docker, No Nginx, No DRF, No Chart.js for MVP
+
+---
+
+Download the complete plan: [Mentiova MVP Execution Plan](sandbox:///mnt/agents/output/Mentiova_MVP_Execution_Plan.md)

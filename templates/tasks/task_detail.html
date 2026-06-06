@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+
+{% block title %}Task Detail{% endblock %}
+{% block page_title %}Task Detail{% endblock %}
+
+{% block content %}
+<div class="bg-white p-6 rounded border mb-6">
+    <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+        <div>
+            <h2 class="text-3xl font-bold">{{ task.title }}</h2>
+            <p class="text-gray-600 mt-2">{{ task.description }}</p>
+        </div>
+        <span class="px-3 py-2 rounded
+            {% if task.status == 'Completed' %}bg-green-100 text-green-700
+            {% elif task.status == 'Blocked' %}bg-orange-100 text-orange-700
+            {% elif task.status == 'In Progress' %}bg-blue-100 text-blue-700
+            {% else %}bg-gray-100 text-gray-700{% endif %}">
+            {{ task.status }}
+        </span>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-6">
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Task Information</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                <p><strong>Assignee:</strong> {{ task.assignee.get_full_name|default:task.assignee.username }}</p>
+                <p><strong>Assigned By:</strong> {{ task.assigned_by.get_full_name|default:task.assigned_by.username }}</p>
+                <p><strong>Team:</strong> {{ task.team }}</p>
+                <p><strong>Priority:</strong> {{ task.priority }}</p>
+                <p><strong>Weight:</strong> {{ task.weight_percentage }}%</p>
+                <p class="{% if task.is_overdue %}text-red-700 font-bold{% endif %}">
+                    <strong>Due Date:</strong> {{ task.due_date }}{% if task.is_overdue %} - Overdue{% endif %}
+                </p>
+                <p><strong>Start Date:</strong> {{ task.start_date|default:"Not started" }}</p>
+                <p><strong>Completion Date:</strong> {{ task.completion_date|default:"Not completed" }}</p>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Dependency Chain</h3>
+            {% if task.blocked_by %}
+            <div class="bg-orange-50 border border-orange-300 p-4 rounded">
+                <p class="text-orange-800">
+                    This task is waiting on: <strong>{{ task.blocked_by.title }}</strong> - Status: {{ task.blocked_by.status }}
+                </p>
+            </div>
+            {% else %}
+            <p>This task has no blocker.</p>
+            {% endif %}
+
+            <div class="mt-4">
+                <h4 class="font-bold">Tasks blocked by this task</h4>
+                <div class="space-y-2 mt-2">
+                    {% for blocked_task in task.get_blocking_tasks %}
+                    <a href="{% url 'task_detail' blocked_task.id %}" class="block border p-3 rounded">
+                        {{ blocked_task.title }} - {{ blocked_task.status }}
+                    </a>
+                    {% empty %}
+                    <p>This task is not blocking any other task.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Remarks</h3>
+            <p class="whitespace-pre-line text-gray-700">{{ task.remarks|default:"No remarks yet." }}</p>
+        </div>
+
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Audit History</h3>
+            <div class="space-y-3">
+                {% for log in audit_logs %}
+                <div class="border-b pb-3">
+                    <p class="font-medium">{{ log.action }}</p>
+                    <p class="text-sm text-gray-600">{{ log.user|default:"System" }} | {{ log.timestamp }}</p>
+                    {% if log.old_value or log.new_value %}
+                    <p class="text-sm text-gray-600">{{ log.old_value|default:"" }}{% if log.new_value %} -> {{ log.new_value }}{% endif %}</p>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <p>No audit history yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="space-y-6">
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Update Status</h3>
+            <form method="post" action="{% url 'task_status_update' task.id %}" class="space-y-4">
+                {% csrf_token %}
+                <div>
+                    <label class="block font-medium mb-2">Status</label>
+                    {{ status_form.status }}
+                </div>
+                <div>
+                    <label class="block font-medium mb-2">Remarks</label>
+                    {{ status_form.remarks }}
+                </div>
+                <button type="submit" class="w-full bg-blue-600 text-white px-5 py-3 rounded">Save Status</button>
+            </form>
+        </div>
+
+        {% if task.status != "Completed" %}
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Quick Action</h3>
+            <form method="post" action="{% url 'task_complete' task.id %}">
+                {% csrf_token %}
+                <button type="submit" class="w-full bg-green-600 text-white px-5 py-3 rounded">Mark Complete</button>
+            </form>
+        </div>
+        {% endif %}
+
+        {% if is_ceo %}
+        <div class="bg-white p-6 rounded border space-y-3">
+            <a href="{% url 'task_update' task.id %}" class="block text-center bg-blue-600 text-white px-5 py-3 rounded">
+                Edit Task
+            </a>
+            <a href="{% url 'task_delete' task.id %}" class="block text-center bg-red-600 text-white px-5 py-3 rounded">
+                Delete Task
+            </a>
+        </div>
+        {% endif %}
+
+        <div class="bg-white p-6 rounded border">
+            <a href="{% url 'task_list' %}" class="block text-center bg-slate-900 text-white px-5 py-3 rounded">
+                Back to Tasks
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

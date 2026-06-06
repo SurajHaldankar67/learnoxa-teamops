@@ -1,0 +1,472 @@
+{% extends "base.html" %}
+
+{% block title %}
+CEO Dashboard
+{% endblock %}
+
+{% block page_title %}
+CEO Dashboard
+{% endblock %}
+
+{% block content %}
+
+<div class="{% if go_status.is_go %}bg-green-600{% else %}bg-red-600{% endif %} text-white p-8 rounded mb-6">
+
+    <p class="uppercase tracking-wide text-sm">
+        Current Project Decision
+    </p>
+
+    <h2 class="text-5xl font-bold mt-2">
+        {{ go_status.label }}
+    </h2>
+
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 mt-6 text-sm">
+
+        <div class="bg-white/20 p-3 rounded">
+            Tasks Complete:
+            {% if go_status.all_tasks_completed %}
+            Yes
+            {% else %}
+            No
+            {% endif %}
+        </div>
+
+        <div class="bg-white/20 p-3 rounded">
+            Dependencies:
+            {% if go_status.dependencies_resolved %}
+            Resolved
+            {% else %}
+            Pending
+            {% endif %}
+        </div>
+
+        <div class="bg-white/20 p-3 rounded">
+            Critical Tasks:
+            {% if go_status.no_critical_pending %}
+            Clear
+            {% else %}
+            Pending
+            {% endif %}
+        </div>
+
+        <div class="bg-white/20 p-3 rounded">
+            Checklist:
+            {% if go_status.checklist_done %}
+            Done
+            {% else %}
+            Pending
+            {% endif %}
+        </div>
+
+        <div class="bg-white/20 p-3 rounded">
+            CEO Confirmed:
+            {% if go_status.ceo_confirmed %}
+            Yes
+            {% else %}
+            No
+            {% endif %}
+        </div>
+
+    </div>
+
+</div>
+
+<div class="bg-white p-6 rounded border mb-6">
+
+    <h2 class="text-2xl font-bold mb-4">
+        Immediate Attention Required
+    </h2>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+
+        <a href="{% url 'task_list' %}?overdue=on"
+           class="block bg-red-100 border border-red-300 p-5 rounded">
+            <p class="text-sm">
+                Overdue Tasks
+            </p>
+
+            <p class="text-4xl font-bold text-red-700">
+                {{ action_center.overdue_count }}
+            </p>
+        </a>
+
+        <a href="{% url 'task_list' %}?status=Blocked"
+           class="block bg-orange-100 border border-orange-300 p-5 rounded">
+            <p class="text-sm">
+                Blocked Tasks
+            </p>
+
+            <p class="text-4xl font-bold text-orange-700">
+                {{ action_center.blocked_count }}
+            </p>
+        </a>
+
+        <a href="{% url 'task_list' %}"
+           class="block bg-yellow-100 border border-yellow-300 p-5 rounded">
+            <p class="text-sm">
+                Due Tomorrow
+            </p>
+
+            <p class="text-4xl font-bold text-yellow-700">
+                {{ action_center.due_tomorrow_count }}
+            </p>
+        </a>
+
+        <a href="{% url 'task_list' %}?priority=Critical"
+           class="block bg-purple-100 border border-purple-300 p-5 rounded">
+            <p class="text-sm">
+                Critical Path
+            </p>
+
+            <p class="text-4xl font-bold text-purple-700">
+                {{ action_center.critical_path_count }}
+            </p>
+        </a>
+
+    </div>
+
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+
+    <div class="bg-white p-6 rounded border">
+        <p class="text-sm text-gray-600">
+            Overall Progress
+        </p>
+
+        <p class="text-4xl font-bold">
+            {{ project_progress }}%
+        </p>
+
+        <div class="w-full bg-gray-200 rounded h-4 mt-4">
+            <div class="bg-green-600 h-4 rounded"
+                 style="width: {{ project_progress }}%">
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+        <p class="text-sm text-gray-600">
+            Readiness Score
+        </p>
+
+        <p class="text-4xl font-bold">
+            {{ readiness_score }}%
+        </p>
+
+        <div class="w-full bg-gray-200 rounded h-4 mt-4">
+            <div class="bg-blue-600 h-4 rounded"
+                 style="width: {{ readiness_score }}%">
+            </div>
+        </div>
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+        <p class="text-sm text-gray-600">
+            Completed Tasks
+        </p>
+
+        <p class="text-4xl font-bold text-green-700">
+            {{ completed_tasks }}/{{ total_tasks }}
+        </p>
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+        <p class="text-sm text-gray-600">
+            Pending Tasks
+        </p>
+
+        <p class="text-4xl font-bold text-red-700">
+            {{ pending_tasks }}
+        </p>
+    </div>
+
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+
+    <div class="bg-white p-6 rounded border">
+
+        <h2 class="text-xl font-bold mb-4">
+            Team Progress
+        </h2>
+
+        <div class="space-y-5">
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <span>
+                        Operations
+                    </span>
+
+                    <span>
+                        {{ operations_progress }}%
+                    </span>
+                </div>
+
+                <div class="w-full bg-gray-200 h-4 rounded">
+                    <div class="bg-green-600 h-4 rounded"
+                         style="width: {{ operations_progress }}%">
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <span>
+                        Technical
+                    </span>
+
+                    <span>
+                        {{ technical_progress }}%
+                    </span>
+                </div>
+
+                <div class="w-full bg-gray-200 h-4 rounded">
+                    <div class="bg-green-600 h-4 rounded"
+                         style="width: {{ technical_progress }}%">
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+
+            {% for card in team_cards %}
+            <div class="border p-4 rounded">
+
+                <h3 class="font-bold">
+                    {{ card.user.get_full_name|default:card.user.username }}
+                </h3>
+
+                <p class="text-sm text-gray-600 mt-1">
+                    Assigned: {{ card.assigned }}
+                    |
+                    Completed: {{ card.completed }}
+                    |
+                    Blocked: {{ card.blocked }}
+                </p>
+
+                <p class="text-3xl font-bold mt-3">
+                    {{ card.progress }}%
+                </p>
+
+            </div>
+            {% empty %}
+            <p>
+                No team members found.
+            </p>
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+
+        <h2 class="text-xl font-bold mb-4">
+            CEO Readiness Checklist
+        </h2>
+
+        <form method="post"
+              class="space-y-4">
+            {% csrf_token %}
+
+            <label class="flex items-center gap-3">
+                {{ readiness_form.development_complete }}
+                <span>
+                    Development Complete
+                </span>
+            </label>
+
+            <label class="flex items-center gap-3">
+                {{ readiness_form.testing_complete }}
+                <span>
+                    Testing Complete
+                </span>
+            </label>
+
+            <label class="flex items-center gap-3">
+                {{ readiness_form.deployment_ready }}
+                <span>
+                    Deployment Ready
+                </span>
+            </label>
+
+            <label class="flex items-center gap-3">
+                {{ readiness_form.documentation_ready }}
+                <span>
+                    Documentation Ready
+                </span>
+            </label>
+
+            <label class="flex items-center gap-3">
+                {{ readiness_form.no_critical_bugs }}
+                <span>
+                    No Critical Bugs
+                </span>
+            </label>
+
+            <button type="submit"
+                    class="bg-slate-900 text-white px-6 py-3 rounded min-h-11">
+                Save Checklist
+            </button>
+
+        </form>
+
+        <div class="mt-6 flex flex-wrap gap-3">
+
+            <form method="post"
+                  action="{% url 'confirm_readiness' %}">
+                {% csrf_token %}
+
+                <button type="submit"
+                        class="bg-green-600 text-white px-6 py-3 rounded min-h-11">
+                    Confirm Project Ready
+                </button>
+            </form>
+
+            <form method="post"
+                  action="{% url 'revoke_readiness' %}">
+                {% csrf_token %}
+
+                <button type="submit"
+                        class="bg-red-600 text-white px-6 py-3 rounded min-h-11">
+                    Revoke Confirmation
+                </button>
+            </form>
+
+        </div>
+
+        <p class="text-sm text-gray-600 mt-4">
+            Checklist completion: {{ readiness.checklist_percentage }}%.
+            CEO confirmed:
+            {% if readiness.confirmed_ready %}
+            Yes
+            {% else %}
+            No
+            {% endif %}
+        </p>
+
+    </div>
+
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+
+    <div class="bg-white p-6 rounded border">
+
+        <h2 class="text-xl font-bold mb-4">
+            Launch Blockers / Critical Path
+        </h2>
+
+        <div class="space-y-3">
+
+            {% for task in critical_path_tasks %}
+            <div class="border p-4 rounded">
+
+                <a href="{% url 'task_detail' task.id %}"
+                   class="font-bold text-blue-700">
+                    {{ task.title }}
+                </a>
+
+                <p class="text-sm text-gray-600 mt-1">
+                    {{ task.status }}
+                    |
+                    {{ task.priority }}
+                    |
+                    Due {{ task.due_date }}
+                </p>
+
+                {% if task.blocked_by %}
+                <p class="text-sm text-orange-700 mt-2">
+                    Waiting on: {{ task.blocked_by.title }}
+                </p>
+                {% endif %}
+
+            </div>
+            {% empty %}
+            <p>
+                No current launch blockers.
+            </p>
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+
+        <h2 class="text-xl font-bold mb-4">
+            Overdue Tasks
+        </h2>
+
+        <div class="space-y-3">
+
+            {% for task in overdue_tasks %}
+            <div class="border border-red-300 bg-red-50 p-4 rounded">
+
+                <a href="{% url 'task_detail' task.id %}"
+                   class="font-bold text-red-700">
+                    {{ task.title }}
+                </a>
+
+                <p class="text-sm text-gray-700 mt-1">
+                    Assigned to {{ task.assignee.username }}
+                    |
+                    Due {{ task.due_date }}
+                </p>
+
+            </div>
+            {% empty %}
+            <p>
+                No overdue tasks.
+            </p>
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+</div>
+
+<div class="bg-white p-6 rounded border">
+
+    <h2 class="text-xl font-bold mb-4">
+        Recent Activity
+    </h2>
+
+    <div class="space-y-3">
+
+        {% for log in recent_activity %}
+        <div class="border-b pb-3">
+
+            <p class="font-medium">
+                {{ log.action }}
+            </p>
+
+            <p class="text-sm text-gray-600">
+                {{ log.user|default:"System" }}
+                |
+                {{ log.timestamp }}
+            </p>
+
+            {% if log.target %}
+            <p class="text-sm text-gray-600">
+                Target: {{ log.target }}
+            </p>
+            {% endif %}
+
+        </div>
+        {% empty %}
+        <p>
+            No recent activity.
+        </p>
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="max-w-md mx-auto my-16 px-4">
+    <div class="bg-white shadow-2xl rounded-xl border border-gray-200 overflow-hidden">
+        <div class="p-5 bg-red-50 border-b border-red-100 flex items-center">
+            <h2 class="text-base font-bold text-red-900 uppercase tracking-wider">Confirm Pipeline State Rollback</h2>
+        </div>
+        
+        <div class="p-6">
+            <p class="text-gray-600 text-xs leading-relaxed">
+                You are performing an administrative deletion of the completion telemetry registry for task 
+                <strong class="text-gray-900 font-bold">"{{ completion.task.title }}"</strong>.
+            </p>
+            <div class="my-4 p-3 bg-amber-50 border border-amber-200 rounded-md text-amber-900 text-[11px] leading-normal font-medium">
+                Warning: Deleting this configuration payload updates system maps instantly, removing the completion timeline metadata but leaving the Task status safely isolated to avoid dashboard disruption.
+            </div>
+
+            <form method="POST" action="{% url 'task_completion_delete' task.id %}" class="flex items-center justify-end space-x-3 mt-6 pt-4 border-t border-gray-100">
+                {% csrf_token %}
+                <a href="{% url 'task_completion_detail' task.id %}" class="px-3 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-50 transition text-xs font-medium">Abort Rollback</a>
+                <button type="submit" class="px-4 py-2 bg-red-600 text-white font-bold rounded hover:bg-red-700 transition shadow-md text-xs uppercase tracking-wider">
+                    Confirm Structural Deletion
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

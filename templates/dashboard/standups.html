@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Team Standups{% endblock %}
+{% block page_title %}Team Standups{% endblock %}
+
+{% block content %}
+<div class="bg-white p-6 rounded border">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
+        <div>
+            <h2 class="text-2xl font-bold">Latest Team Standups</h2>
+            <p class="text-gray-600 mt-1">Review each member's yesterday, today, and blocker updates.</p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="bg-slate-900 text-white px-5 py-3 rounded text-center">
+            Back to Dashboard
+        </a>
+    </div>
+
+    <div class="space-y-5">
+        {% for entry in entries %}
+        <div class="border p-5 rounded">
+            <div class="flex justify-between flex-wrap gap-3 border-b pb-3">
+                <h3 class="text-lg font-bold">{{ entry.user.get_full_name|default:entry.user.username }}</h3>
+                <span class="text-sm text-gray-600">{{ entry.date }}</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                <div class="bg-gray-50 p-4 rounded">
+                    <h4 class="font-semibold">Yesterday</h4>
+                    <p class="mt-2 text-gray-700 whitespace-pre-line">{{ entry.yesterday_text }}</p>
+                </div>
+                <div class="bg-gray-50 p-4 rounded">
+                    <h4 class="font-semibold">Today</h4>
+                    <p class="mt-2 text-gray-700 whitespace-pre-line">{{ entry.today_text }}</p>
+                </div>
+                <div class="bg-orange-50 p-4 rounded">
+                    <h4 class="font-semibold">Blockers</h4>
+                    <p class="mt-2 text-gray-700 whitespace-pre-line">{{ entry.blockers_text|default:"None" }}</p>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <p>No standups submitted yet.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
