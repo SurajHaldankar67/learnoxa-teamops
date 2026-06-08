@@ -1,22 +1,25 @@
+# pyrefly: ignore [missing-import]
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import models
 from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_POST
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
+from django.views.generic import CreateView
+from django.contrib.auth.mixins import LoginRequiredMixin
 
-from tasks.forms import TaskCreateForm, TaskFilterForm, TaskForm, TaskStatusUpdateForm
+from tasks.forms import TaskCreateForm, TaskFilterForm, TaskForm, TaskFollowUpForm, TaskStatusUpdateForm, MemberTaskCreateForm
 from tasks.models import Task, TaskComment
 from tasks.services import TaskService
 from tasks.comment_service import CommentService
+from tasks.followup_service import FollowUpService
 
 
-def user_is_ceo(user):
-    """Utility helper to verify if the user is the CEO (Amit)."""
-    return user.is_authenticated and user.username.lower() == "amit"
+from accounts.utils import is_ceo as user_is_ceo
 
 
 def can_view_task(user, task):
@@ -31,6 +34,16 @@ def can_view_task(user, task):
         return True
     # Evaluate inclusion in the co-assignees ManyToMany safe set
     return task.assigned_to.filter(id=user.id).exists()
+
+
+def can_edit_task(user, task):
+    if user_is_ceo(user):
+        return True
+    return (
+        task.created_by_id == user.id
+        and task.assigned_by_id == user.id
+        and task.assignee_id == user.id
+    )
 
 
 def get_task_for_user_or_403(user, task_id):
@@ -87,9 +100,7 @@ def task_list(request):
                 models.Q(assignee=assignee) | models.Q(assigned_to=assignee)
             ).distinct()
         if overdue:
-            tasks = tasks.filter(due_date__lt=timezone.localdate()).exclude(
-                status="Completed"
-            )
+            tasks = tasks.overdue()
 
     paginator = Paginator(tasks, 25)
     page_obj = paginator.get_page(request.GET.get("page"))
@@ -125,6 +136,9 @@ def task_detail(request, task_id):
             "status_form": TaskStatusUpdateForm(instance=task),
             "audit_logs": task.audit_logs if hasattr(task, "audit_logs") else [],
             "comments": task.comments.all(),
+            "follow_up_form": TaskFollowUpForm(),
+            "follow_ups": task.follow_ups.select_related("follow_up_by").all(),
+            "can_edit_task": can_edit_task(request.user, task),
         }
     )
 
@@ -132,8 +146,7 @@ def task_detail(request, task_id):
 @login_required
 def task_create(request):
     """
-    Handles multi-user task generation by aligning Form clean output
-    with the atomic TaskService setup.
+    Handles multi-user task generation.
     """
     if request.method == "POST":
         form = TaskCreateForm(request.POST, current_user=request.user)
@@ -146,7 +159,15 @@ def task_create(request):
                 primary_assignee = request.user
             else:
                 if assigned_to_users and assigned_to_users.exists():
-                    primary_assignee = assigned_to_users.first()
+                    post_assigned_to = request.POST.getlist("assigned_to")
+                    if post_assigned_to:
+                        try:
+                            first_id = int(post_assigned_to[0])
+                            primary_assignee = assigned_to_users.get(id=first_id)
+                        except (ValueError, IndexError, User.DoesNotExist):
+                            primary_assignee = assigned_to_users.first()
+                    else:
+                        primary_assignee = assigned_to_users.first()
                 else:
                     primary_assignee = request.user
 
@@ -159,7 +180,6 @@ def task_create(request):
                 team=form.cleaned_data["team"],
                 due_date=form.cleaned_data["due_date"],
                 priority=form.cleaned_data["priority"],
-                weight_percentage=form.cleaned_data["weight_percentage"],
                 blocked_by=form.cleaned_data["blocked_by"],
                 assigned_to_users=assigned_to_users,
                 task_type=task_type,
@@ -184,21 +204,30 @@ def task_create(request):
 
 @login_required
 def task_update(request, task_id):
-    """Allows the CEO to completely update task metadata fields and multi-user rosters."""
-    if not user_is_ceo(request.user):
-        return HttpResponseForbidden("Only the CEO can update task details.")
-
     task = get_object_or_404(Task, id=task_id)
+    if not can_edit_task(request.user, task):
+        return HttpResponseForbidden("You are not authorized to update this task.")
 
     if request.method == "POST":
         form = TaskForm(request.POST, instance=task, current_user=request.user)
         if form.is_valid():
             update_payload = form.cleaned_data.copy()
 
-            # Defensive synchronization using .first() to capture single primary field assignments
+            # Defensive synchronization to capture single primary field assignments respecting selection order
             assigned_to_users = update_payload.get("assigned_to")
             if assigned_to_users and assigned_to_users.exists():
-                update_payload["assignee"] = assigned_to_users.first()
+                post_assigned_to = request.POST.getlist("assigned_to")
+                if post_assigned_to:
+                    try:
+                        first_id = int(post_assigned_to[0])
+                        update_payload["assignee"] = assigned_to_users.get(id=first_id)
+                    except (ValueError, IndexError, User.DoesNotExist):
+                        update_payload["assignee"] = assigned_to_users.first()
+                else:
+                    update_payload["assignee"] = assigned_to_users.first()
+            elif not user_is_ceo(request.user):
+                update_payload["assignee"] = request.user
+                update_payload["assigned_to"] = User.objects.filter(id=request.user.id)
 
             TaskService.update_task(
                 task=task,
@@ -267,19 +296,33 @@ def task_status_update(request, task_id):
 
 @login_required
 @require_POST
-def task_complete(request, task_id):
-    """Express macro handler to transition task states straight into Completed."""
-    task = get_task_for_user_or_403(request.user, task_id)
-    if task is None:
-        return HttpResponseForbidden("You do not have access to this task.")
+def add_follow_up(request, task_id):
+    task = get_object_or_404(Task, id=task_id)
+    if not user_is_ceo(request.user):
+        return HttpResponseForbidden("Only the CEO can add follow-up notes.")
 
-    try:
-        TaskService.complete_task(task=task, completed_by=request.user)
-        messages.success(request, "Task marked as completed.")
-    except ValueError as error:
-        messages.error(request, str(error))
+    form = TaskFollowUpForm(request.POST)
+    if form.is_valid():
+        try:
+            FollowUpService.create_follow_up(
+                task=task,
+                follow_up_by=request.user,
+                follow_up_text=form.cleaned_data["follow_up_text"],
+            )
+            messages.success(request, "Follow-up note added.")
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+    else:
+        messages.error(request, "Follow-up note cannot be blank.")
 
     return redirect("task_detail", task_id=task.id)
+
+
+@login_required
+@require_POST
+def task_complete(request, task_id):
+    """Redirect to time-tracking completion creation flow to enforce logging."""
+    return redirect("task_completion_create", task_id=task_id)
 
 
 @login_required
@@ -337,7 +380,7 @@ from tasks.completion_service import CompletionService
 
 def user_can_manage_completion(user, task):
    
-    if user.username.lower() == "amit":
+    if user_is_ceo(user):
         return True
 
     if task.assignee_id == user.id:
@@ -382,15 +425,15 @@ def task_completion_create(request, task_id):
         return HttpResponseForbidden("Access Denied. You are not authorized to log completion criteria.")
 
     if request.method == "POST":
-        form = TaskCompletionForm(request.POST)
+        form = TaskCompletionForm(request.POST, request.FILES)
         if form.is_valid():
             try:
                 CompletionService.create_completion(
                     task=task,
                     completed_by=request.user,
-                    start_time=form.cleaned_data["start_time"],
-                    end_time=form.cleaned_data["end_time"],
-                    completion_notes=form.cleaned_data.get("completion_notes", "")
+                    completion_notes=form.cleaned_data.get("completion_notes", ""),
+                    outcome_notes=form.cleaned_data.get("outcome_notes", ""),
+                    evidence_upload=form.cleaned_data.get("evidence_upload", None)
                 )
                 messages.success(request, f"Task '{task.title}' marked completed successfully.")
                 return redirect("task_detail", task_id=task.id)
@@ -442,15 +485,15 @@ def task_completion_update(request, task_id):
         return HttpResponseForbidden("You are not authorized to update this completion log.")
 
     if request.method == "POST":
-        form = TaskCompletionForm(request.POST, instance=completion)
+        form = TaskCompletionForm(request.POST, request.FILES, instance=completion)
         if form.is_valid():
             try:
                 CompletionService.update_completion(
                     completion=completion,
                     updated_by=request.user,
-                    start_time=form.cleaned_data["start_time"],
-                    end_time=form.cleaned_data["end_time"],
                     completion_notes=form.cleaned_data.get("completion_notes", ""),
+                    outcome_notes=form.cleaned_data.get("outcome_notes", ""),
+                    evidence_upload=form.cleaned_data.get("evidence_upload", None),
                 )
                 messages.success(request, "Completion tracking metrics updated successfully.")
                 return redirect("task_detail", task_id=task.id)
@@ -482,7 +525,7 @@ def task_completion_delete(request, task_id):
     task = completion.task
 
     # Centralized governance check (safely handling superusers or 'amit')
-    if not (request.user.is_superuser or request.user.username.lower() == "amit"):
+    if not (request.user.is_superuser or user_is_ceo(request.user)):
         return HttpResponseForbidden("Access Denied. Only executive oversight handles structural log rollbacks.")
 
     if request.method == "POST":
@@ -495,3 +538,51 @@ def task_completion_delete(request, task_id):
         "task": task,
     }
     return render(request, "tasks/task_completion_confirm_delete.html", context)
+
+
+class MemberTaskCreateView(LoginRequiredMixin, CreateView):
+    model = Task
+    form_class = MemberTaskCreateForm
+    template_name = "tasks/task_form.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        if user_is_ceo(request.user):
+            return HttpResponseForbidden("CEO should use the standard task creation page.")
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs['current_user'] = self.request.user
+        return kwargs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["form_title"] = "Create Self Task"
+        context["submit_label"] = "Create Task"
+        return context
+
+    def form_valid(self, form):
+        form.instance.assignee = self.request.user
+        form.instance.assigned_by = self.request.user
+        form.instance.created_by = self.request.user
+        form.instance.task_type = Task.PERSONAL
+
+        try:
+            self.object = TaskService.create_task(
+                title=form.cleaned_data["title"],
+                description=form.cleaned_data["description"],
+                assignee=self.request.user,
+                assigned_by=self.request.user,
+                team=form.cleaned_data["team"],
+                due_date=form.cleaned_data["due_date"],
+                priority=form.cleaned_data["priority"],
+                blocked_by=form.cleaned_data["blocked_by"],
+                assigned_to_users=User.objects.filter(id=self.request.user.id),
+                task_type=Task.PERSONAL,
+                created_by=self.request.user
+            )
+            messages.success(self.request, "Task created successfully.")
+            return redirect("task_detail", task_id=self.object.id)
+        except Exception as e:
+            form.add_error(None, str(e))
+            return self.form_invalid(form)

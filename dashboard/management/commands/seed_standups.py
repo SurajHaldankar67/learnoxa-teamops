@@ -12,7 +12,14 @@ class Command(BaseCommand):
     help = "Create realistic standup entries for the seeded Mentiova team."
 
     def handle(self, *args, **kwargs):
-        users = list(User.objects.exclude(username__iexact="amit").order_by("username"))
+        from accounts.utils import get_ceo_user
+        ceo = get_ceo_user()
+        users_qs = User.objects.all()
+        if ceo:
+            users_qs = users_qs.exclude(id=ceo.id)
+        else:
+            users_qs = users_qs.exclude(username__iexact="amit")
+        users = list(users_qs.order_by("username"))
         if not users:
             raise CommandError("No team members found. Run python manage.py seed_team first.")
 

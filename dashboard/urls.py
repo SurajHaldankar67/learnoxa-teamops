@@ -16,6 +16,9 @@ urlpatterns = [
         name="dashboard"
     ),
 
+
+
+
     path(
         "ceo/",
         ceo_dashboard,

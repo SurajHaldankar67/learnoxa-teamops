@@ -1,6 +1,6 @@
-
-from tasks.dependency_service import DependencyService
-
-
-from tasks.dependency_service import DependencyService
-
+Username: suraj, is_superuser: True
+Username: amit, is_superuser: False
+Username: vishal, is_superuser: False
+Username: ishita, is_superuser: True
+Username: surajh, is_superuser: False
+Username: ritik, is_superuser: False

@@ -22,6 +22,27 @@ My Dashboard
 
 </div>
 
+<div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+    <a href="{% url 'attendance_home' %}" class="bg-white p-5 rounded border block">
+        <p class="text-sm text-gray-600">Attendance</p>
+        <p class="text-xl font-bold">
+            {% if attendance_today %}{{ attendance_today.status }}{% else %}Mark Today{% endif %}
+        </p>
+    </a>
+    <a href="{% url 'attendance_home' %}" class="bg-white p-5 rounded border block">
+        <p class="text-sm text-gray-600">My Leave Requests</p>
+        <p class="text-3xl font-bold">{{ my_leave_requests|length }}</p>
+    </a>
+    <a href="{% url 'attendance_home' %}" class="bg-white p-5 rounded border block">
+        <p class="text-sm text-gray-600">My Late Requests</p>
+        <p class="text-3xl font-bold">{{ my_late_requests|length }}</p>
+    </a>
+    <div class="bg-white p-5 rounded border">
+        <p class="text-sm text-gray-600">Follow-Up Notes</p>
+        <p class="text-3xl font-bold">{{ follow_up_notes|length }}</p>
+    </div>
+</div>
+
 <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
 
     <div class="bg-white p-5 rounded border">
@@ -184,6 +205,13 @@ My Dashboard
                 </div>
 
                 <p class="text-sm text-gray-600 mt-2">
+                    Assignees: 
+                    {% for member in task.assigned_to.all %}
+                        {{ member.username }}{% if not forloop.last %}, {% endif %}
+                    {% empty %}
+                        {{ task.assignee.username }}
+                    {% endfor %}
+                    |
                     Priority: {{ task.priority }}
                     |
                     Due: {{ task.due_date }}
@@ -198,17 +226,20 @@ My Dashboard
                 <div class="mt-4 flex flex-wrap gap-2">
 
                     <a href="{% url 'task_detail' task.id %}"
-                       class="bg-blue-600 text-white px-4 py-2 rounded">
+                       class="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold flex items-center justify-center min-h-[38px]">
                         Update Progress
                     </a>
 
                     {% if task.status != "Completed" %}
-                    <form method="post" action="{% url 'task_complete' task.id %}">
-                        {% csrf_token %}
-                        <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded">
-                            Mark Complete
-                        </button>
-                    </form>
+                    <a href="{% url 'task_completion_create' task.id %}" class="bg-green-600 text-white px-4 py-2 rounded text-sm font-semibold flex items-center justify-center min-h-[38px]">
+                        Mark Complete
+                    </a>
+                    {% else %}
+                    {% if task.completion %}
+                    <a href="{% url 'task_completion_detail' task.id %}" class="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold flex items-center justify-center min-h-[38px]">
+                        View Completion
+                    </a>
+                    {% endif %}
                     {% endif %}
 
                 </div>
@@ -224,6 +255,23 @@ My Dashboard
 
     </div>
 
+</div>
+
+<div class="bg-white p-6 rounded border mt-6">
+    <h2 class="text-xl font-bold mb-4">Follow-Up Notes</h2>
+    <div class="space-y-3">
+        {% for follow_up in follow_up_notes %}
+        <div class="border p-4 rounded">
+            <a href="{% url 'task_detail' follow_up.task.id %}" class="font-bold text-blue-700">
+                {{ follow_up.task.title }}
+            </a>
+            <p class="whitespace-pre-line mt-2">{{ follow_up.follow_up_text }}</p>
+            <p class="text-sm text-gray-600 mt-2">{{ follow_up.created_at }}</p>
+        </div>
+        {% empty %}
+        <p>No follow-up notes yet.</p>
+        {% endfor %}
+    </div>
 </div>
 
 {% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}{{ form_title }}{% endblock %}
+{% block page_title %}{{ form_title }}{% endblock %}
+
+{% block content %}
+
+<div class="bg-white p-6 rounded border max-w-3xl">
+    <form method="post" class="space-y-5">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="flex flex-wrap gap-3">
+            <button type="submit" class="bg-slate-900 text-white px-6 py-3 rounded min-h-11">
+                {{ submit_label }}
+            </button>
+            <a href="{% url 'attendance_home' %}" class="bg-gray-200 text-gray-900 px-6 py-3 rounded min-h-11">
+                Cancel
+            </a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}

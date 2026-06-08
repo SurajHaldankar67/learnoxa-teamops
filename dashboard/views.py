@@ -1,12 +1,18 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db import models
 from django.shortcuts import redirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.http import HttpResponseForbidden
 
 from accounts.utils import is_ceo
+from attendance.forms import AttendanceForm
+from attendance.models import Attendance
+from attendance.models import LateArrivalRequest
+from attendance.models import LeaveRequest
 from core.models import AuditLog
 from core.services import log_action
 from core.services import notify_user
@@ -23,6 +29,9 @@ from dashboard.services import get_member_stats
 from dashboard.services import get_or_create_readiness
 from dashboard.services import get_team_progress_cards
 from tasks.models import Task
+from tasks.models import TaskFollowUp
+
+
 
 
 @login_required
@@ -46,9 +55,7 @@ def ceo_dashboard(request):
     if not is_ceo(
         request.user
     ):
-        return redirect(
-            "member_dashboard"
-        )
+        return redirect("member_dashboard")
 
     readiness = get_or_create_readiness()
 
@@ -124,30 +131,47 @@ def ceo_dashboard(request):
             "Technical"
         ),
         "team_cards": get_team_progress_cards(),
-        "total_tasks": Task.objects.count(),
-        "completed_tasks": Task.objects.filter(
-            status="Completed"
-        ).count(),
-        "pending_tasks": Task.objects.filter(
+        "total_tasks": Task.objects.team_tasks().count(),
+        "completed_tasks": Task.objects.team_tasks().completed().count(),
+        "pending_tasks": Task.objects.team_tasks().filter(
             status="Pending"
         ).count(),
-        "blocked_tasks": Task.objects.filter(
+        "blocked_tasks": Task.objects.team_tasks().filter(
             status="Blocked"
         ).select_related(
             "assignee",
             "blocked_by"
+        ).prefetch_related(
+            "assigned_to"
         )[:10],
-        "overdue_tasks": Task.objects.filter(
-            due_date__lt=today
-        ).exclude(
-            status="Completed"
-        ).select_related(
+        "overdue_tasks": Task.objects.team_tasks().overdue().select_related(
             "assignee"
+        ).prefetch_related(
+            "assigned_to"
         )[:10],
         "critical_path_tasks": get_critical_path_tasks()[:10],
         "recent_activity": AuditLog.objects.select_related(
             "user"
         )[:20],
+        "attendance_today": Attendance.objects.filter(
+            date=today
+        ).select_related("user")[:20],
+        "pending_leave_requests": LeaveRequest.objects.filter(
+            status=LeaveRequest.PENDING
+        ).select_related("user")[:10],
+        "pending_late_requests": LateArrivalRequest.objects.filter(
+            status=LateArrivalRequest.PENDING
+        ).select_related("user")[:10],
+        "recently_completed_tasks": Task.objects.team_tasks().completed().select_related(
+            "assignee"
+        ).prefetch_related(
+            "assigned_to"
+        ).order_by("-completion_date", "-updated_at")[:10],
+        "follow_up_required_tasks": Task.objects.team_tasks().followup_required().select_related(
+            "assignee"
+        ).prefetch_related(
+            "assigned_to"
+        )[:10],
     }
 
     return render(
@@ -210,11 +234,11 @@ def member_dashboard(request):
         )
 
     my_tasks = Task.objects.filter(
-        assignee=request.user
+        models.Q(assignee=request.user) | models.Q(assigned_to=request.user)
     ).select_related(
         "assigned_by",
         "blocked_by"
-    )
+    ).distinct()
 
     context = {
         "standup_form": form,
@@ -224,6 +248,16 @@ def member_dashboard(request):
         ),
         "my_tasks": my_tasks,
         "today": today,
+        "attendance_today": Attendance.objects.filter(
+            user=request.user,
+            date=today,
+        ).first(),
+        "attendance_form": AttendanceForm(),
+        "my_leave_requests": LeaveRequest.objects.filter(user=request.user)[:5],
+        "my_late_requests": LateArrivalRequest.objects.filter(user=request.user)[:5],
+        "follow_up_notes": TaskFollowUp.objects.filter(
+            models.Q(task__assignee=request.user) | models.Q(task__assigned_to=request.user)
+        ).select_related("task", "follow_up_by").distinct()[:5],
     }
 
     return render(
@@ -239,9 +273,7 @@ def standups(request):
     if not is_ceo(
         request.user
     ):
-        return redirect(
-            "member_dashboard"
-        )
+        return redirect("member_dashboard")
 
     entries = StandupEntry.objects.select_related(
         "user"
@@ -263,9 +295,7 @@ def confirm_readiness(request):
     if not is_ceo(
         request.user
     ):
-        return redirect(
-            "member_dashboard"
-        )
+        return HttpResponseForbidden("Access Denied. Only the CEO can confirm project readiness.")
 
     readiness = get_or_create_readiness()
 
@@ -311,9 +341,7 @@ def revoke_readiness(request):
     if not is_ceo(
         request.user
     ):
-        return redirect(
-            "member_dashboard"
-        )
+        return HttpResponseForbidden("Access Denied. Only the CEO can revoke project readiness.")
 
     readiness = get_or_create_readiness()
     readiness.revoke_confirmation()
@@ -336,3 +364,5 @@ def revoke_readiness(request):
     return redirect(
         "ceo_dashboard"
     )
+
+

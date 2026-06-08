@@ -1,8 +1,10 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
+from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
+from django.core.cache import cache
 
 from dashboard.models import ProjectReadiness
 from tasks.models import Task
@@ -22,94 +24,76 @@ def get_or_create_readiness():
 
 
 def calculate_project_progress():
+    val = cache.get("project_progress")
+    if val is not None:
+        return val
 
-    totals = Task.objects.aggregate(
-        total_weight=Sum("weight_percentage")
-    )
-
-    completed = Task.objects.filter(
-        status="Completed"
-    ).aggregate(
-        completed_weight=Sum("weight_percentage")
-    )
-
-    total_weight = totals["total_weight"] or 0
-    completed_weight = completed["completed_weight"] or 0
-
-    if total_weight == 0:
-        return 0
-
-    return round(
-        (
-            completed_weight
-            / total_weight
-        )
-        * 100
-    )
+    total = Task.objects.team_tasks().count()
+    if total == 0:
+        result = 0
+    else:
+        completed = Task.objects.team_tasks().completed().count()
+        result = round((completed / total) * 100)
+    cache.set("project_progress", result, 300)
+    return result
 
 
 def calculate_team_progress(
     team_name
 ):
+    cache_key = f"team_progress_{team_name}"
+    val = cache.get(cache_key)
+    if val is not None:
+        return val
 
-    totals = Task.objects.filter(
-        team=team_name
-    ).aggregate(
-        total_weight=Sum("weight_percentage")
-    )
-
-    completed = Task.objects.filter(
-        team=team_name,
-        status="Completed"
-    ).aggregate(
-        completed_weight=Sum("weight_percentage")
-    )
-
-    total_weight = totals["total_weight"] or 0
-    completed_weight = completed["completed_weight"] or 0
-
-    if total_weight == 0:
-        return 0
-
-    return round(
-        (
-            completed_weight
-            / total_weight
-        )
-        * 100
-    )
+    total = Task.objects.team_tasks().filter(team=team_name).count()
+    if total == 0:
+        result = 0
+    else:
+        completed = Task.objects.team_tasks().completed().filter(team=team_name).count()
+        result = round((completed / total) * 100)
+    cache.set(cache_key, result, 300)
+    return result
 
 
 def calculate_member_progress(
     user
 ):
+    cache_key = f"member_progress_{user.id}"
+    val = cache.get(cache_key)
+    if val is not None:
+        return val
 
-    totals = Task.objects.filter(
-        assignee=user
-    ).aggregate(
-        total_weight=Sum("weight_percentage")
-    )
+    user_tasks = Task.objects.filter(
+        models.Q(assignee=user) | models.Q(assigned_to=user)
+    ).distinct()
+    total = user_tasks.count()
+    if total == 0:
+        result = 0
+    else:
+        completed = user_tasks.filter(status="Completed").count()
+        result = round((completed / total) * 100)
+    cache.set(cache_key, result, 300)
+    return result
 
-    completed = Task.objects.filter(
-        assignee=user,
-        status="Completed"
-    ).aggregate(
-        completed_weight=Sum("weight_percentage")
-    )
 
-    total_weight = totals["total_weight"] or 0
-    completed_weight = completed["completed_weight"] or 0
+def get_member_task_queryset(user):
 
-    if total_weight == 0:
+    return Task.objects.filter(
+        models.Q(assignee=user) | models.Q(assigned_to=user)
+    ).distinct()
+
+
+def calculate_primary_member_progress(
+    user
+):
+    user_tasks = Task.objects.filter(assignee=user)
+    total = user_tasks.count()
+    if total == 0:
         return 0
 
-    return round(
-        (
-            completed_weight
-            / total_weight
-        )
-        * 100
-    )
+    completed = user_tasks.filter(status="Completed").count()
+    return round((completed / total) * 100)
 
 
 def calculate_readiness_score():
@@ -142,39 +126,7 @@ def get_unresolved_dependency_count():
 
 
 def get_critical_path_tasks():
-
-    today = timezone.localdate()
-
-    blocked_tasks = Task.objects.filter(
-        status="Blocked"
-    )
-
-    tasks_blocking_others = Task.objects.filter(
-        blocking_tasks__status__in=[
-            "Pending",
-            "In Progress",
-            "Blocked",
-        ]
-    )
-
-    critical_pending = Task.objects.filter(
-        priority="Critical"
-    ).exclude(
-        status="Completed"
-    )
-
-    overdue = Task.objects.filter(
-        due_date__lt=today
-    ).exclude(
-        status="Completed"
-    )
-
-    return (
-        blocked_tasks
-        | tasks_blocking_others
-        | critical_pending
-        | overdue
-    ).distinct().select_related(
+    return Task.objects.team_tasks().critical_path().select_related(
         "assignee",
         "assigned_by",
         "blocked_by"
@@ -182,51 +134,21 @@ def get_critical_path_tasks():
 
 
 def check_go_status():
-
-    readiness = get_or_create_readiness()
-
-    has_tasks = Task.objects.exists()
-
-    all_tasks_completed = (
-        has_tasks
-        and not Task.objects.exclude(
-            status="Completed"
-        ).exists()
-    )
-
-    dependencies_resolved = (
-        get_unresolved_dependency_count()
-        == 0
-    )
-
-    no_critical_pending = not Task.objects.filter(
-        priority="Critical"
-    ).exclude(
-        status="Completed"
-    ).exists()
-
-    checklist_done = readiness.all_checklist_items_done
-
-    ceo_confirmed = readiness.confirmed_ready
-
-    is_go = all(
-        [
-            all_tasks_completed,
-            dependencies_resolved,
-            no_critical_pending,
-            checklist_done,
-            ceo_confirmed,
-        ]
-    )
+    from tasks.readiness_service import ReadinessService
+    res = ReadinessService.evaluate_project_readiness()
+    is_go = res["go_signal"]
 
     return {
         "is_go": is_go,
-        "label": "GO" if is_go else "NO-GO",
-        "all_tasks_completed": all_tasks_completed,
-        "dependencies_resolved": dependencies_resolved,
-        "no_critical_pending": no_critical_pending,
-        "checklist_done": checklist_done,
-        "ceo_confirmed": ceo_confirmed,
+        "label": "GO" if is_go else "NO GO",
+        "task_readiness": res["task_readiness"],
+        "checklist_done": res["checklist_complete"],
+        "ceo_confirmed": res["ceo_confirmation"],
+        "critical_completion": res["critical_completion"],
+        "high_completion": res["high_completion"],
+        "medium_completion": res["medium_completion"],
+        "low_completion": res["low_completion"],
+        "reasons": res["reasons"],
     }
 
 
@@ -237,20 +159,14 @@ def get_action_center_counts():
         days=1
     )
 
-    overdue_count = Task.objects.filter(
-        due_date__lt=today
-    ).exclude(
-        status="Completed"
-    ).count()
+    overdue_count = Task.objects.team_tasks().overdue().count()
 
-    blocked_count = Task.objects.filter(
+    blocked_count = Task.objects.team_tasks().filter(
         status="Blocked"
     ).count()
 
-    due_tomorrow_count = Task.objects.filter(
+    due_tomorrow_count = Task.objects.team_tasks().active().filter(
         due_date=tomorrow
-    ).exclude(
-        status="Completed"
     ).count()
 
     critical_path_count = get_critical_path_tasks().count()
@@ -265,35 +181,43 @@ def get_action_center_counts():
 
 def get_team_progress_cards():
 
-    users = User.objects.filter(
-        is_active=True
-    ).exclude(
-        username__iexact="amit"
-    ).select_related(
-        "team_member"
-    )
+    from accounts.utils import get_ceo_user
+    ceo = get_ceo_user()
+    users_qs = User.objects.filter(is_active=True)
+    if ceo:
+        users_qs = users_qs.exclude(id=ceo.id)
+    else:
+        users_qs = users_qs.exclude(username__iexact="amit")
+    users = users_qs.select_related("team_member")
 
     cards = []
+    # Optimize to fetch all tasks once to prevent N+1 query loop
+    # Exclude PERSONAL tasks from CEO dashboard widget
+    all_tasks = list(Task.objects.team_tasks().prefetch_related("assigned_to"))
 
     for user in users:
+        assigned = 0
+        completed = 0
+        blocked = 0
+        for task in all_tasks:
+            is_involved = (task.assignee_id == user.id) or any(co.id == user.id for co in task.assigned_to.all())
+            if is_involved:
+                assigned += 1
+                if task.status == "Completed":
+                    completed += 1
+                elif task.status == "Blocked":
+                    blocked += 1
+
+        # Avoid N+1 query loop by calculating progress locally
+        progress = round((completed / assigned) * 100) if assigned > 0 else 0
 
         cards.append(
             {
                 "user": user,
-                "progress": calculate_member_progress(
-                    user
-                ),
-                "assigned": Task.objects.filter(
-                    assignee=user
-                ).count(),
-                "completed": Task.objects.filter(
-                    assignee=user,
-                    status="Completed"
-                ).count(),
-                "blocked": Task.objects.filter(
-                    assignee=user,
-                    status="Blocked"
-                ).count(),
+                "progress": progress,
+                "assigned": assigned,
+                "completed": completed,
+                "blocked": blocked,
             }
         )
 
@@ -304,9 +228,7 @@ def get_member_stats(
     user
 ):
 
-    user_tasks = Task.objects.filter(
-        assignee=user
-    )
+    user_tasks = get_member_task_queryset(user)
 
     total = user_tasks.count()
 
@@ -336,3 +258,12 @@ def get_member_stats(
             user
         ),
     }
+
+
+def clear_dashboard_caches():
+    """
+    Circular-import-safe wrapper for clearing dashboard caches.
+    Dynamically imports and delegates to the implementation in tasks.services.
+    """
+    from tasks.services import clear_dashboard_caches as _impl
+    return _impl()

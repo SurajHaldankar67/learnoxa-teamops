@@ -6,6 +6,37 @@
     <title>{% block title %}Mentiova{% endblock %}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>
+        .is-invalid {
+            border: 2px solid #dc3545 !important;
+            background-color: #fff5f5 !important;
+        }
+        .invalid-feedback {
+            display: none;
+            width: 100%;
+            margin-top: 0.25rem;
+            font-size: 0.875rem;
+            color: #dc3545;
+            font-weight: 500;
+        }
+        .invalid-feedback.d-block {
+            display: block;
+        }
+        .invalid-feedback ul.errorlist {
+            list-style-type: none;
+            padding-left: 0;
+            margin: 0;
+        }
+        .invalid-feedback ul.errorlist li {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+        .invalid-feedback ul.errorlist li::before {
+            content: "⚠️";
+            font-size: 0.875rem;
+        }
+    </style>
 </head>
 <body class="bg-gray-100 min-h-screen text-gray-900">
 <div class="min-h-screen md:flex">
@@ -18,14 +49,19 @@
         <nav class="p-4 space-y-2 flex-1">
             <a href="{% url 'dashboard' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Dashboard</a>
             <a href="{% url 'task_list' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Tasks</a>
+            <a href="{% url 'attendance_home' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Attendance</a>
             <a href="{% url 'notification_list' %}" class="block px-4 py-3 rounded hover:bg-slate-700">
                 Notifications
                 {% if unread_notifications %}
                 <span class="ml-2 bg-red-600 text-white px-2 py-1 rounded">{{ unread_notifications }}</span>
                 {% endif %}
             </a>
+            <a href="{% url 'account_settings' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Account Settings</a>
             {% if is_ceo %}
             <a href="{% url 'standups' %}" class="block px-4 py-3 rounded hover:bg-slate-700">Team Standups</a>
+            {% endif %}
+            {% if not is_ceo %}
+            <a href="{% url 'member_task_create' %}" class="block px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-center rounded min-h-11 flex items-center justify-center">My New Task</a>
             {% endif %}
         </nav>
         {% if request.user.is_authenticated %}
@@ -72,13 +108,16 @@
 
 {% if request.user.is_authenticated %}
 <nav class="fixed bottom-0 left-0 right-0 bg-slate-900 text-white md:hidden border-t border-slate-700">
-    <div class="grid {% if is_ceo %}grid-cols-5{% else %}grid-cols-4{% endif %} text-center text-sm">
+    <div class="grid grid-cols-6 text-center text-sm">
         <a href="{% url 'dashboard' %}" class="py-3">Dashboard</a>
         <a href="{% url 'task_list' %}" class="py-3">Tasks</a>
-        <a href="{% url 'notification_list' %}" class="py-3">Alerts</a>
-        {% if is_ceo %}
+        {% if not is_ceo %}
+        <a href="{% url 'member_task_create' %}" class="py-3 bg-blue-600 text-white font-semibold">New Task</a>
+        {% else %}
         <a href="{% url 'standups' %}" class="py-3">Standups</a>
         {% endif %}
+        <a href="{% url 'attendance_home' %}" class="py-3">Attendance</a>
+        <a href="{% url 'notification_list' %}" class="py-3">Alerts</a>
         <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
             <button type="submit" class="w-full py-3">Logout</button>
@@ -86,5 +125,18 @@
     </div>
 </nav>
 {% endif %}
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const firstError = document.querySelector('.is-invalid');
+        if (firstError) {
+            setTimeout(() => {
+                firstError.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+            }, 100);
+        }
+    });
+</script>
 </body>
 </html>

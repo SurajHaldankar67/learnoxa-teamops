@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance{% endblock %}
+{% block page_title %}Attendance{% endblock %}
+
+{% block content %}
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <div class="bg-white p-6 rounded border">
+        <h2 class="text-xl font-bold mb-4">Mark Attendance</h2>
+
+        {% if attendance_today %}
+        <p class="text-gray-700">
+            Attendance marked today as <strong>{{ attendance_today.status }}</strong>
+            at {{ attendance_today.check_in_time }}.
+        </p>
+        {% else %}
+        <form method="post" class="space-y-4">
+            {% csrf_token %}
+            <div>
+                <label class="block font-medium mb-2">Check-in Time</label>
+                {{ attendance_form.check_in_time }}
+            </div>
+            <div>
+                <label class="block font-medium mb-2">Status</label>
+                {{ attendance_form.status }}
+            </div>
+            <button type="submit" class="bg-slate-900 text-white px-6 py-3 rounded min-h-11">
+                Mark Attendance
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+        <h2 class="text-xl font-bold mb-4">Requests</h2>
+        <div class="flex flex-wrap gap-3">
+            <a href="{% url 'leave_create' %}" class="bg-blue-600 text-white px-5 py-3 rounded">
+                Apply Leave
+            </a>
+            <a href="{% url 'late_create' %}" class="bg-orange-600 text-white px-5 py-3 rounded">
+                Late Arrival
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="bg-white p-6 rounded border">
+        <h2 class="text-xl font-bold mb-4">My Leave Requests</h2>
+        <div class="space-y-3">
+            {% for leave in my_leave_requests %}
+            <div class="border p-4 rounded">
+                <p class="font-bold">{{ leave.leave_type }} - {{ leave.status }}</p>
+                <p class="text-sm text-gray-600">{{ leave.from_date }} to {{ leave.to_date }}</p>
+            </div>
+            {% empty %}
+            <p>No leave requests.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+        <h2 class="text-xl font-bold mb-4">My Late Requests</h2>
+        <div class="space-y-3">
+            {% for late_request in my_late_requests %}
+            <div class="border p-4 rounded">
+                <p class="font-bold">{{ late_request.date }} - {{ late_request.status }}</p>
+                <p class="text-sm text-gray-600">Expected: {{ late_request.expected_time }}</p>
+            </div>
+            {% empty %}
+            <p>No late arrival requests.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+{% if is_ceo %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+    <div class="bg-white p-6 rounded border">
+        <h2 class="text-xl font-bold mb-4">All Leave Requests</h2>
+        <div class="space-y-3">
+            {% for leave in all_leave_requests %}
+            <div class="border p-4 rounded">
+                <p class="font-bold">{{ leave.user.username }} - {{ leave.leave_type }} - {{ leave.status }}</p>
+                <p class="text-sm text-gray-600">{{ leave.from_date }} to {{ leave.to_date }}</p>
+                {% if leave.status == "Pending" %}
+                <div class="flex gap-2 mt-3">
+                    <form method="post" action="{% url 'leave_decision' leave.id 'Approved' %}">
+                        {% csrf_token %}
+                        <button class="bg-green-600 text-white px-4 py-2 rounded">Approve</button>
+                    </form>
+                    <form method="post" action="{% url 'leave_decision' leave.id 'Rejected' %}">
+                        {% csrf_token %}
+                        <button class="bg-red-600 text-white px-4 py-2 rounded">Reject</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+            {% empty %}
+            <p>No leave requests.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="bg-white p-6 rounded border">
+        <h2 class="text-xl font-bold mb-4">All Late Requests</h2>
+        <div class="space-y-3">
+            {% for late_request in all_late_requests %}
+            <div class="border p-4 rounded">
+                <p class="font-bold">{{ late_request.user.username }} - {{ late_request.date }} - {{ late_request.status }}</p>
+                <p class="text-sm text-gray-600">Expected: {{ late_request.expected_time }}</p>
+                {% if late_request.status == "Pending" %}
+                <div class="flex gap-2 mt-3">
+                    <form method="post" action="{% url 'late_decision' late_request.id 'Approved' %}">
+                        {% csrf_token %}
+                        <button class="bg-green-600 text-white px-4 py-2 rounded">Approve</button>
+                    </form>
+                    <form method="post" action="{% url 'late_decision' late_request.id 'Rejected' %}">
+                        {% csrf_token %}
+                        <button class="bg-red-600 text-white px-4 py-2 rounded">Reject</button>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+            {% empty %}
+            <p>No late arrival requests.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

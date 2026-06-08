@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}Account Settings{% endblock %}
+{% block page_title %}Account Settings{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto space-y-8">
+
+    <!-- Profile Information Section -->
+    <div class="bg-white p-6 md:p-8 rounded border shadow-sm">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-3">Profile Information</h2>
+        
+        <form method="post" class="space-y-5">
+            {% csrf_token %}
+            
+            {% if username_form.non_field_errors %}
+            <div class="bg-red-50 border border-red-300 text-red-700 p-4 rounded">
+                {{ username_form.non_field_errors }}
+            </div>
+            {% endif %}
+            
+            <div>
+                <label for="{{ username_form.username.id_for_label }}" class="block font-semibold text-gray-700 mb-2">Username</label>
+                
+                {% if is_ceo %}
+                <input type="text" 
+                       name="{{ username_form.username.html_name }}" 
+                       id="{{ username_form.username.id_for_label }}" 
+                       value="{{ username_form.username.value|default:'' }}" 
+                       disabled 
+                       class="w-full bg-gray-100 text-gray-500 border border-gray-300 rounded p-3 text-base min-h-11 cursor-not-allowed">
+                <p class="text-sm text-amber-600 mt-2 font-medium">CEO username is reserved and cannot be changed.</p>
+                {% else %}
+                <input type="text" 
+                       name="{{ username_form.username.html_name }}" 
+                       id="{{ username_form.username.id_for_label }}" 
+                       value="{{ username_form.username.value|default:'' }}" 
+                       required 
+                       class="w-full border border-gray-300 rounded p-3 text-base min-h-11 focus:outline-none focus:ring-2 focus:ring-blue-500 {% if username_form.username.errors %}is-invalid{% endif %}">
+                {% endif %}
+                
+                {% if username_form.username.errors %}
+                <div class="invalid-feedback d-block mt-2">
+                    {{ username_form.username.errors }}
+                </div>
+                {% endif %}
+            </div>
+            
+            {% if not is_ceo %}
+            <button type="submit" name="save_username" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-3 rounded min-h-11 transition duration-150 ease-in-out">
+                Save Username
+            </button>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- Password Change Section -->
+    <div class="bg-white p-6 md:p-8 rounded border shadow-sm">
+        <h2 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-3">Password Change</h2>
+        
+        <form method="post" class="space-y-5">
+            {% csrf_token %}
+            
+            {% if password_form.non_field_errors %}
+            <div class="bg-red-50 border border-red-300 text-red-700 p-4 rounded mb-4">
+                {{ password_form.non_field_errors }}
+            </div>
+            {% endif %}
+            
+            {% for field in password_form %}
+            <div>
+                <label for="{{ field.id_for_label }}" class="block font-semibold text-gray-700 mb-2">{{ field.label }}</label>
+                <input type="password" 
+                       name="{{ field.html_name }}" 
+                       id="{{ field.id_for_label }}" 
+                       required 
+                       class="w-full border border-gray-300 rounded p-3 text-base min-h-11 focus:outline-none focus:ring-2 focus:ring-blue-500 {% if field.errors %}is-invalid{% endif %}">
+                
+                {% if field.help_text %}
+                <p class="text-xs text-gray-500 mt-1">{{ field.help_text|safe }}</p>
+                {% endif %}
+                
+                {% if field.errors %}
+                <div class="invalid-feedback d-block mt-2 font-medium text-red-600 text-sm">
+                    {{ field.errors }}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+            
+            <button type="submit" name="change_password" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-3 rounded min-h-11 transition duration-150 ease-in-out">
+                Change Password
+            </button>
+        </form>
+    </div>
+
+</div>
+{% endblock %}

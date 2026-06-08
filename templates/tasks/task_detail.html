@@ -25,16 +25,40 @@
         <div class="bg-white p-6 rounded border">
             <h3 class="text-xl font-bold mb-4">Task Information</h3>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                <p><strong>Assignee:</strong> {{ task.assignee.get_full_name|default:task.assignee.username }}</p>
-                <p><strong>Assigned By:</strong> {{ task.assigned_by.get_full_name|default:task.assigned_by.username }}</p>
+                <p><strong>Primary Assignee:</strong> 
+                    {% if task.assignee.team_member.designation.name == 'CEO' or task.assignee.username|lower == 'amit' %}
+                        CEO
+                    {% else %}
+                        {{ task.assignee.get_full_name|default:task.assignee.username }}
+                    {% endif %}
+                </p>
+                <div>
+                    <strong>Collaborating Members:</strong>
+                    <div class="mt-1 space-y-1">
+                        {% for member in task.assigned_to.all %}
+                            {% if member.id != task.assignee.id %}
+                                <p>{{ member.get_full_name|default:member.username }}</p>
+                            {% endif %}
+                        {% endfor %}
+                        {% if task.assigned_to.all|length <= 1 %}
+                            <p class="text-gray-500">None</p>
+                        {% endif %}
+                    </div>
+                </div>
+                <p><strong>Assigned By:</strong> 
+                    {% if task.assigned_by.team_member.designation.name == 'CEO' or task.assigned_by.username|lower == 'amit' %}
+                        CEO
+                    {% else %}
+                        {{ task.assigned_by.get_full_name|default:task.assigned_by.username }}
+                    {% endif %}
+                </p>
                 <p><strong>Team:</strong> {{ task.team }}</p>
                 <p><strong>Priority:</strong> {{ task.priority }}</p>
-                <p><strong>Weight:</strong> {{ task.weight_percentage }}%</p>
                 <p class="{% if task.is_overdue %}text-red-700 font-bold{% endif %}">
                     <strong>Due Date:</strong> {{ task.due_date }}{% if task.is_overdue %} - Overdue{% endif %}
                 </p>
-                <p><strong>Start Date:</strong> {{ task.start_date|default:"Not started" }}</p>
-                <p><strong>Completion Date:</strong> {{ task.completion_date|default:"Not completed" }}</p>
+                <p><strong>Start Time:</strong> {{ task.started_at|date:"Y-m-d H:i"|default:"Not started" }}</p>
+                <p><strong>Completion Time:</strong> {{ task.completed_at|date:"Y-m-d H:i"|default:"Not completed" }}</p>
             </div>
         </div>
 
@@ -104,24 +128,68 @@
             </form>
         </div>
 
-        {% if task.status != "Completed" %}
+        {% if task.status == "Completed" %}
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Completion Details</h3>
+            {% if task.completion %}
+            <a href="{% url 'task_completion_detail' task.id %}" class="block text-center w-full bg-green-600 text-white px-5 py-3 rounded font-semibold">
+                View Completion Log
+            </a>
+            {% else %}
+            <a href="{% url 'task_completion_create' task.id %}" class="block text-center w-full bg-amber-500 text-white px-5 py-3 rounded font-semibold">
+                Log Completion Details
+            </a>
+            {% endif %}
+        </div>
+        {% else %}
         <div class="bg-white p-6 rounded border">
             <h3 class="text-xl font-bold mb-4">Quick Action</h3>
-            <form method="post" action="{% url 'task_complete' task.id %}">
-                {% csrf_token %}
-                <button type="submit" class="w-full bg-green-600 text-white px-5 py-3 rounded">Mark Complete</button>
-            </form>
+            <a href="{% url 'task_completion_create' task.id %}" class="block text-center w-full bg-green-600 text-white px-5 py-3 rounded font-semibold">
+                Mark Complete
+            </a>
         </div>
         {% endif %}
 
-        {% if is_ceo %}
+        <div class="bg-white p-6 rounded border">
+            <h3 class="text-xl font-bold mb-4">Follow-Up Notes</h3>
+            <div class="space-y-3">
+                {% for follow_up in follow_ups %}
+                <div class="border p-4 rounded">
+                    <p class="whitespace-pre-line">{{ follow_up.follow_up_text }}</p>
+                    <p class="text-sm text-gray-600 mt-2">
+                        {% if follow_up.follow_up_by.team_member.designation.name == 'CEO' or follow_up.follow_up_by.username|lower == 'amit' %}
+                            CEO
+                        {% else %}
+                            {{ follow_up.follow_up_by.get_full_name|default:follow_up.follow_up_by.username }}
+                        {% endif %} | {{ follow_up.created_at }}
+                    </p>
+                </div>
+                {% empty %}
+                <p>No follow-up notes yet.</p>
+                {% endfor %}
+            </div>
+
+            {% if is_ceo and task.status == "Completed" %}
+            <form method="post" action="{% url 'add_follow_up' task.id %}" class="space-y-3 mt-4">
+                {% csrf_token %}
+                {{ follow_up_form.follow_up_text }}
+                <button type="submit" class="w-full bg-slate-900 text-white px-5 py-3 rounded">
+                    Add Follow-Up
+                </button>
+            </form>
+            {% endif %}
+        </div>
+
+        {% if can_edit_task %}
         <div class="bg-white p-6 rounded border space-y-3">
             <a href="{% url 'task_update' task.id %}" class="block text-center bg-blue-600 text-white px-5 py-3 rounded">
                 Edit Task
             </a>
+            {% if is_ceo %}
             <a href="{% url 'task_delete' task.id %}" class="block text-center bg-red-600 text-white px-5 py-3 rounded">
                 Delete Task
             </a>
+            {% endif %}
         </div>
         {% endif %}
 

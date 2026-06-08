@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}
+    {% if is_create %}Log Task Completion{% else %}Update Task Completion{% endif %}
+{% endblock %}
+
+{% block page_title %}
+    {% if is_create %}Log Task Completion{% else %}Update Task Completion{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto my-10 px-4">
+    <div class="bg-white shadow-xl rounded-xl border border-gray-200 overflow-hidden">
+        <!-- Header -->
+        <div class="bg-slate-900 px-6 py-5 border-b border-gray-200">
+            <h2 class="text-lg font-bold text-white">
+                {% if is_create %}Log Task Completion{% else %}Update Completion Log{% endif %}
+            </h2>
+            <p class="text-slate-400 text-xs mt-1">
+                Task: <span class="font-semibold text-slate-200">{{ task.title }}</span>
+            </p>
+        </div>
+        
+        <!-- Form Content -->
+        <form method="post" action="" enctype="multipart/form-data" class="p-6 space-y-6">
+            {% csrf_token %}
+
+            {% if form.non_field_errors or form.errors %}
+            <div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg text-sm space-y-1">
+                <p class="font-semibold">Please correct the following errors:</p>
+                {% if form.non_field_errors %}
+                    {% for error in form.non_field_errors %}
+                        <p>&bull; {{ error }}</p>
+                    {% endfor %}
+                {% endif %}
+                {% for field in form %}
+                    {% if field.errors %}
+                        {% for error in field.errors %}
+                            <p>&bull; <strong>{{ field.label }}</strong>: {{ error }}</p>
+                        {% endfor %}
+                    {% endif %}
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            <!-- Outcome Notes and Evidence Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Outcome Notes -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2" for="{{ form.outcome_notes.id_for_label }}">
+                        Outcome Notes
+                    </label>
+                    <div class="relative rounded-md shadow-sm">
+                        {{ form.outcome_notes }}
+                    </div>
+                    {% if form.outcome_notes.help_text %}
+                    <p class="mt-1 text-xs text-gray-400">{{ form.outcome_notes.help_text }}</p>
+                    {% endif %}
+                    {% if form.outcome_notes.errors %}
+                    <div id="error_{{ form.outcome_notes.id_for_label }}" class="invalid-feedback d-block text-red-600 text-xs mt-1">
+                        {{ form.outcome_notes.errors }}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Evidence Upload -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2" for="{{ form.evidence_upload.id_for_label }}">
+                        Evidence Upload (Optional)
+                    </label>
+                    <div class="relative rounded-md shadow-sm">
+                        {{ form.evidence_upload }}
+                    </div>
+                    <p class="mt-1 text-[10px] text-gray-400">Allowed formats: PDF, PNG, JPG, JPEG, WEBP. Max size: 10 MB.</p>
+                    {% if form.evidence_upload.errors %}
+                    <div id="error_{{ form.evidence_upload.id_for_label }}" class="invalid-feedback d-block text-red-600 text-xs mt-1">
+                        {{ form.evidence_upload.errors }}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Notes -->
+            <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2" for="{{ form.completion_notes.id_for_label }}">
+                    Operational Outcome & Completion Notes
+                </label>
+                <div class="relative rounded-md shadow-sm">
+                    {{ form.completion_notes }}
+                </div>
+                {% if form.completion_notes.help_text %}
+                <p class="mt-1 text-xs text-gray-400">{{ form.completion_notes.help_text }}</p>
+                {% endif %}
+                {% if form.completion_notes.errors %}
+                <div id="error_{{ form.completion_notes.id_for_label }}" class="invalid-feedback d-block">
+                    {{ form.completion_notes.errors }}
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- Buttons -->
+            <div class="flex items-center justify-between border-t border-gray-200 pt-5">
+                <a href="{% url 'task_detail' task.id %}" class="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition text-xs font-semibold">
+                    &larr; Return to Task Details
+                </a>
+                <div class="flex space-x-3">
+                    <button type="submit" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition text-xs font-bold uppercase tracking-wider shadow-md">
+                        {% if is_create %}Confirm Completion{% else %}Save Changes{% endif %}
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

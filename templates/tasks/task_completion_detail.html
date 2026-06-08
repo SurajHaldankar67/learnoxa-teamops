@@ -20,12 +20,22 @@
                 </div>
                 <div>
                     <span class="block text-[10px] uppercase font-bold tracking-widest text-gray-400">Computed Resource Metrics</span>
-                    <span class="text-gray-800 font-semibold text-sm">{{ completion.duration_minutes }} Allocation Minutes</span>
+                    <span class="text-gray-800 font-semibold text-sm">
+                        {% if completion.task.duration_minutes is not None %}
+                            {{ completion.task.duration_minutes }} Allocation Minutes
+                        {% else %}
+                            N/A
+                        {% endif %}
+                    </span>
                 </div>
                 <div>
                     <span class="block text-[10px] uppercase font-bold tracking-widest text-gray-400">Execution Time Window</span>
                     <span class="text-gray-600 text-xs block mt-0.5">
-                        {{ completion.start_time|date:"Y-m-d H:i" }} &rarr; {{ completion.end_time|date:"Y-m-d H:i" }}
+                        {% if completion.task.started_at and completion.task.completed_at %}
+                            {{ completion.task.started_at|date:"Y-m-d H:i" }} &rarr; {{ completion.task.completed_at|date:"Y-m-d H:i" }}
+                        {% else %}
+                            N/A
+                        {% endif %}
                     </span>
                 </div>
                 <div>
@@ -35,7 +45,7 @@
             </div>
 
             <div>
-                <h3 class="text-gray-800 font-bold text-xs uppercase tracking-wider border-b border-gray-100 pb-2 mb-2">Historical Operational Outcome Notes</h3>
+                <h3 class="text-gray-800 font-bold text-xs uppercase tracking-wider border-b border-gray-100 pb-2 mb-2">Supplemental Notes</h3>
                 <div class="p-4 border border-gray-200 rounded-lg bg-slate-50 text-gray-700 text-xs leading-relaxed whitespace-pre-wrap">
                     {% if completion.completion_notes %}
                         {{ completion.completion_notes }}
@@ -45,11 +55,35 @@
                 </div>
             </div>
 
+            <div>
+                <h3 class="text-gray-800 font-bold text-xs uppercase tracking-wider border-b border-gray-100 pb-2 mb-2">Operational Outcome Notes</h3>
+                <div class="p-4 border border-gray-200 rounded-lg bg-slate-50 text-gray-700 text-xs leading-relaxed whitespace-pre-wrap">
+                    {% if completion.outcome_notes %}
+                        {{ completion.outcome_notes }}
+                    {% else %}
+                        <span class="italic text-gray-400">No outcome notes added to this entry.</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div>
+                <h3 class="text-gray-800 font-bold text-xs uppercase tracking-wider border-b border-gray-100 pb-2 mb-2">Evidence Attachment</h3>
+                <div class="p-4 border border-gray-200 rounded-lg bg-slate-50 text-gray-700 text-xs">
+                    {% if completion.evidence_upload %}
+                        <a href="{{ completion.evidence_upload.url }}" target="_blank" class="text-blue-600 hover:underline font-semibold flex items-center gap-1">
+                            📄 View Uploaded Evidence File ({{ completion.evidence_upload.name }})
+                        </a>
+                    {% else %}
+                        <span class="italic text-gray-400">No evidence file uploaded.</span>
+                    {% endif %}
+                </div>
+            </div>
+
             <div class="flex items-center justify-between border-t border-gray-200 pt-5">
                 <a href="{% url 'task_detail' completion.task.id %}" class="px-3 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200 transition text-xs font-semibold">&larr; Return to Dashboard Blueprint</a>
                 <div class="flex space-x-2">
                     <a href="{% url 'task_completion_update' completion.task.id %}" class="px-3 py-2 bg-amber-500 text-white rounded hover:bg-amber-600 transition text-xs font-semibold shadow-sm">Modify Data Elements</a>
-                    {% if request.user.username.lower() == 'amit' %}
+                    {% if is_ceo %}
                         <a href="{% url 'task_completion_delete' completion.task.id %}" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition text-xs font-semibold shadow-sm">Delete Log Payload</a>
                     {% endif %}
                 </div>

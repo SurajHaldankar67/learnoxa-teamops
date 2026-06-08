@@ -47,7 +47,20 @@
         </div>
 
         <p class="text-sm text-gray-600 mt-3">
-            Assigned to: {{ task.assignee.get_full_name|default:task.assignee.username }}
+            Assigned to: 
+            {% for member in task.assigned_to.all %}
+                {% if member.team_member.designation.name == 'CEO' or member.username|lower == 'amit' %}
+                    CEO
+                {% else %}
+                    {{ member.get_full_name|default:member.username }}
+                {% endif %}{% if not forloop.last %}, {% endif %}
+            {% empty %}
+                {% if task.assignee.team_member.designation.name == 'CEO' or task.assignee.username|lower == 'amit' %}
+                    CEO
+                {% else %}
+                    {{ task.assignee.get_full_name|default:task.assignee.username }}
+                {% endif %}
+            {% endfor %}
         </p>
         <p class="text-sm text-gray-600">Team: {{ task.team }}</p>
         <p class="text-sm text-gray-600">Priority: {{ task.priority }}</p>

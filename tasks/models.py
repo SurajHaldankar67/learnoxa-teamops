@@ -5,7 +5,62 @@ from django.utils import timezone
 
 
 
+class TaskQuerySet(models.QuerySet):
+    def active(self):
+        return self.exclude(status="Completed")
+
+    def team_tasks(self):
+        return self.filter(task_type="TEAM")
+
+    def completed(self):
+        return self.filter(status="Completed")
+
+    def overdue(self):
+        return self.active().filter(due_date__lt=timezone.localdate())
+
+    def critical_path(self):
+        from django.db.models import Case, When, Value, IntegerField
+        
+        blocked_tasks = self.filter(status="Blocked")
+        
+        tasks_blocking_others = self.filter(
+            blocking_tasks__status__in=[
+                "Pending",
+                "In Progress",
+                "Blocked",
+            ]
+        )
+        
+        critical_pending = self.active().filter(priority="Critical")
+        
+        overdue = self.overdue()
+        
+        priority_order = Case(
+            When(priority="Critical", then=Value(1)),
+            When(priority="High", then=Value(2)),
+            When(priority="Medium", then=Value(3)),
+            When(priority="Low", then=Value(4)),
+            default=Value(5),
+            output_field=IntegerField(),
+        )
+        
+        return (
+            blocked_tasks.exclude(status="Completed")
+            | tasks_blocking_others.exclude(status="Completed")
+            | critical_pending
+            | overdue
+        ).distinct().annotate(
+            priority_val=priority_order
+        ).order_by("priority_val", "due_date")
+
+    def followup_required(self):
+        return self.completed().filter(follow_ups__isnull=True)
+
+
+
 class Task(models.Model):
+
+    objects = TaskQuerySet.as_manager()
 
     PERSONAL = "PERSONAL"
     TEAM = "TEAM"
@@ -92,6 +147,21 @@ class Task(models.Model):
         blank=True
     )
 
+    assigned_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    started_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
@@ -102,10 +172,6 @@ class Task(models.Model):
         max_length=20,
         choices=PRIORITY_CHOICES,
         default="Medium"
-    )
-
-    weight_percentage = models.PositiveIntegerField(
-        default=1
     )
 
     remarks = models.TextField(
@@ -132,7 +198,6 @@ class Task(models.Model):
 
 
 
-
     class Meta:
         ordering = ["due_date"]
 
@@ -149,16 +214,55 @@ class Task(models.Model):
         return self.title
 
     def clean(self):
-
-        if self.weight_percentage <= 0:
-            raise ValidationError(
-                "Weight must be greater than zero."
-            )
-
         if self.blocked_by == self:
-            raise ValidationError(
-                "Task cannot block itself."
-            )
+            raise ValidationError({
+                "blocked_by": "Task cannot block itself."
+            })
+
+        # Enforce model-level member self-assignment check
+        from accounts.utils import is_ceo
+        if self.created_by and not is_ceo(self.created_by):
+            if self.assignee != self.created_by:
+                raise ValidationError({
+                    "assignee": "Members can only assign tasks to themselves."
+                })
+        if self.assigned_by and not is_ceo(self.assigned_by):
+            if self.assignee != self.assigned_by:
+                raise ValidationError({
+                    "assignee": "Members can only assign tasks to themselves."
+                })
+
+        if self.completed_at and self.started_at and self.completed_at < self.started_at:
+            raise ValidationError({
+                "completed_at": "completed_at cannot be earlier than started_at."
+            })
+        if self.started_at and self.created_at and self.started_at < self.created_at:
+            raise ValidationError({
+                "started_at": "started_at cannot be earlier than created_at."
+            })
+
+    @property
+    def duration_minutes(self):
+        if self.completed_at and self.started_at:
+            return int((self.completed_at - self.started_at).total_seconds() // 60)
+        return None
+
+    def get_dependency_display(self):
+        title = self.title or "Untitled Task"
+
+        owner = "Unassigned"
+
+        try:
+            if self.assignee_id:
+                owner = self.assignee.username
+        except Exception:
+            pass
+
+        return f"{title} | {owner}"
+
+    def get_absolute_url(self):
+        from django.urls import reverse
+        return reverse("task_detail", args=[self.pk])
 
     @property
     def is_overdue(self):
@@ -166,7 +270,7 @@ class Task(models.Model):
         if self.status == "Completed":
             return False
 
-        return self.due_date < timezone.now().date()
+        return self.due_date < timezone.localdate()
 
     @property
     def is_blocked_by_others(self):
@@ -231,14 +335,34 @@ class TaskCompletion(models.Model):
         related_name="completed_tasks"
     )
 
-    start_time = models.DateTimeField()
+    start_time = models.DateTimeField(
+        null=True,
+        blank=True
+    )
 
-    end_time = models.DateTimeField()
+    end_time = models.DateTimeField(
+        null=True,
+        blank=True
+    )
 
-    duration_minutes = models.PositiveIntegerField()
+    duration_minutes = models.PositiveIntegerField(
+        null=True,
+        blank=True
+    )
 
     completion_notes = models.TextField(
         blank=True
+    )
+
+    outcome_notes = models.TextField(
+        blank=True,
+        null=True
+    )
+
+    evidence_upload = models.FileField(
+        upload_to="completions/evidence/",
+        blank=True,
+        null=True
     )
 
     completion_date = models.DateField(
@@ -260,7 +384,29 @@ class TaskCompletion(models.Model):
         return f"{self.task.title} Completion"
 
     def clean(self):
-        if self.end_time <= self.start_time:
-            raise ValidationError(
-                "End time must be greater than start time."
-            )
+        if self.start_time and self.end_time:
+            if self.end_time <= self.start_time:
+                raise ValidationError({
+                    "end_time": "End time must be greater than start time."
+                })
+
+
+class TaskFollowUp(models.Model):
+    task = models.ForeignKey(
+        Task,
+        on_delete=models.CASCADE,
+        related_name="follow_ups",
+    )
+    follow_up_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="task_follow_ups",
+    )
+    follow_up_text = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.task.title} follow-up"

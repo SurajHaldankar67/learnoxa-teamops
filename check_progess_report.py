@@ -1,3 +1,4 @@
+# pyrefly: ignore [missing-import]
 from docx import Document
 from docx.shared import Pt
 from pathlib import Path

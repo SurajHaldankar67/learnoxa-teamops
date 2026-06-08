@@ -30,6 +30,11 @@ urlpatterns = [
     ),
 
     path(
+        "attendance/",
+        include("attendance.urls")
+    ),
+
+    path(
         "",
         include("django.contrib.auth.urls")
     ),

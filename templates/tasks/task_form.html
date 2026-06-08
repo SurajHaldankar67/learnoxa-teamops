@@ -21,13 +21,32 @@
         </div>
         {% endif %}
 
+        {% if form.task_type %}
+        <div>
+            <label class="block font-medium mb-2">
+                Task Type
+            </label>
+
+            {{ form.task_type }}
+            {% if form.task_type.errors %}
+            <div id="error_{{ form.task_type.id_for_label }}" class="invalid-feedback d-block">
+                {{ form.task_type.errors }}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
         <div>
             <label class="block font-medium mb-2">
                 Title
             </label>
 
             {{ form.title }}
-            {{ form.title.errors }}
+            {% if form.title.errors %}
+            <div id="error_{{ form.title.id_for_label }}" class="invalid-feedback d-block">
+                {{ form.title.errors }}
+            </div>
+            {% endif %}
         </div>
 
         <div>
@@ -36,7 +55,11 @@
             </label>
 
             {{ form.description }}
-            {{ form.description.errors }}
+            {% if form.description.errors %}
+            <div id="error_{{ form.description.id_for_label }}" class="invalid-feedback d-block">
+                {{ form.description.errors }}
+            </div>
+            {% endif %}
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -47,16 +70,24 @@
                 </label>
 
                 {{ form.team }}
-                {{ form.team.errors }}
+                {% if form.team.errors %}
+                <div id="error_{{ form.team.id_for_label }}" class="invalid-feedback d-block">
+                    {{ form.team.errors }}
+                </div>
+                {% endif %}
             </div>
 
             <div>
                 <label class="block font-medium mb-2">
-                    Assignee
+                    Assignees
                 </label>
 
-                {{ form.assignee }}
-                {{ form.assignee.errors }}
+                {{ form.assigned_to }}
+                {% if form.assigned_to.errors %}
+                <div id="error_{{ form.assigned_to.id_for_label }}" class="invalid-feedback d-block">
+                    {{ form.assigned_to.errors }}
+                </div>
+                {% endif %}
             </div>
 
         </div>
@@ -69,7 +100,11 @@
                 </label>
 
                 {{ form.due_date }}
-                {{ form.due_date.errors }}
+                {% if form.due_date.errors %}
+                <div id="error_{{ form.due_date.id_for_label }}" class="invalid-feedback d-block">
+                    {{ form.due_date.errors }}
+                </div>
+                {% endif %}
             </div>
 
             <div>
@@ -78,31 +113,50 @@
                 </label>
 
                 {{ form.priority }}
-                {{ form.priority.errors }}
+                {% if form.priority.errors %}
+                <div id="error_{{ form.priority.id_for_label }}" class="invalid-feedback d-block">
+                    {{ form.priority.errors }}
+                </div>
+                {% endif %}
             </div>
 
         </div>
 
-        <div>
-            <label class="block font-medium mb-2">
-                Weight Percentage
-            </label>
 
-            {{ form.weight_percentage }}
-            {{ form.weight_percentage.errors }}
-
-            <p class="text-sm text-gray-600 mt-1">
-                Use this to calculate project progress.
-            </p>
-        </div>
 
         <div>
-            <label class="block font-medium mb-2">
-                Blocked By / Dependency
+            <label class="block font-medium mb-2" for="id_blocked_by">
+                Find Dependency Task
             </label>
+
+            <div class="relative mb-2">
+                <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
+                    🔍
+                </span>
+                <input type="text"
+                       id="dependency-search-input"
+                       name="dependency_search_query"
+                       placeholder="Search dependency task..."
+                       aria-label="Search dependency task"
+                       {% if request.POST.dependency_search_query %}value="{{ request.POST.dependency_search_query }}"{% endif %}
+                       class="w-full border border-gray-300 rounded pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
 
             {{ form.blocked_by }}
-            {{ form.blocked_by.errors }}
+            {% if form.blocked_by.errors %}
+            <div id="error_{{ form.blocked_by.id_for_label }}" class="invalid-feedback d-block">
+                {{ form.blocked_by.errors }}
+            </div>
+            {% endif %}
+
+            <div id="dependency-summary-container" class="hidden mt-2 p-3 bg-gray-50 border border-gray-200 rounded text-sm">
+                <div class="font-semibold text-gray-700 mb-1">Selected Dependency</div>
+                <div id="dependency-summary-title" class="font-medium text-gray-900 mb-1"></div>
+                <div id="dependency-summary-owner" class="text-gray-600 mb-2"></div>
+                <a id="dependency-summary-link" href="" target="_blank" rel="noopener noreferrer" class="text-slate-900 underline hover:text-slate-700 text-xs font-medium inline-block">
+                    View Dependency Details
+                </a>
+            </div>
 
             <p class="text-sm text-gray-600 mt-1">
                 Select another task if this task cannot start until that task is complete.
@@ -116,7 +170,11 @@
             </label>
 
             {{ form.remarks }}
-            {{ form.remarks.errors }}
+            {% if form.remarks.errors %}
+            <div id="error_{{ form.remarks.id_for_label }}" class="invalid-feedback d-block">
+                {{ form.remarks.errors }}
+            </div>
+            {% endif %}
         </div>
         {% endif %}
 
@@ -138,4 +196,146 @@
 
 </div>
 
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const selectEl = document.getElementById("id_blocked_by");
+        const searchInput = document.getElementById("dependency-search-input");
+        
+        if (selectEl && searchInput) {
+            // Build dependencyRecords on page load (only once)
+            const dependencyRecords = Array.from(selectEl.options).map((opt, index) => {
+                let title = opt.text;
+                let username = "Unassigned";
+                if (opt.value) {
+                    const parts = opt.text.split(" | ");
+                    if (parts.length >= 2) {
+                        title = parts[0].trim();
+                        username = parts[1].trim();
+                    }
+                }
+                return {
+                    id: opt.value,
+                    task_title: title,
+                    owner_username: username,
+                    display_label: opt.text,
+                    detail_url: opt.dataset.detailUrl || "",
+                    original_index: index
+                };
+            });
+            
+            function updateSummaryCard() {
+                const selectedValue = selectEl.value;
+                const container = document.getElementById("dependency-summary-container");
+                const titleEl = document.getElementById("dependency-summary-title");
+                const ownerEl = document.getElementById("dependency-summary-owner");
+                const linkEl = document.getElementById("dependency-summary-link");
+                
+                if (selectedValue) {
+                    const matchedRecord = dependencyRecords.find(r => r.id === selectedValue);
+                    if (matchedRecord) {
+                        titleEl.textContent = matchedRecord.task_title;
+                        ownerEl.textContent = "Owner: " + matchedRecord.owner_username;
+                        linkEl.href = matchedRecord.detail_url;
+                        container.classList.remove("hidden");
+                    } else {
+                        container.classList.add("hidden");
+                    }
+                } else {
+                    container.classList.add("hidden");
+                }
+            }
+            
+            // Run on initial page load / edit form prepopulation / validation error rerender
+            updateSummaryCard();
+            
+            // Trigger on dependency selection change
+            selectEl.addEventListener("change", updateSummaryCard);
+            
+            // Trigger on search updates
+            searchInput.addEventListener("input", function() {
+                const query = searchInput.value.toLowerCase().trim();
+                
+                if (query === "") {
+                    // Restore original list
+                    selectEl.innerHTML = "";
+                    dependencyRecords.forEach(opt => {
+                        const newOpt = new Option(opt.display_label, opt.id, opt.id === selectEl.value, opt.id === selectEl.value);
+                        selectEl.add(newOpt);
+                    });
+                    updateSummaryCard();
+                    return;
+                }
+                
+                const matches = [];
+                dependencyRecords.forEach((opt) => {
+                    if (!opt.id) return; // Skip blank option
+                    
+                    const t = opt.task_title.toLowerCase();
+                    const u = opt.owner_username.toLowerCase();
+                    
+                    let rank = 99; // Default: no match
+                    if (t === query) {
+                        rank = 1;
+                    } else if (t.includes(query)) {
+                        rank = 2;
+                    } else if (u === query) {
+                        rank = 3;
+                    } else if (u.includes(query)) {
+                        rank = 4;
+                    }
+                    
+                    if (rank !== 99) {
+                        matches.push({ opt: opt, rank: rank });
+                    }
+                });
+                
+                // Sort by match rank, then by original option order (original_index)
+                matches.sort((a, b) => {
+                    if (a.rank !== b.rank) {
+                        return a.rank - b.rank;
+                    }
+                    return a.opt.original_index - b.opt.original_index;
+                });
+                
+                // Keep the current selected value before clearing
+                const prevValue = selectEl.value;
+                
+                // Rebuild dropdown choices
+                selectEl.innerHTML = "";
+                
+                // Add the blank option at the top if it existed in the original options
+                const blankOpt = dependencyRecords.find(opt => !opt.id);
+                if (blankOpt) {
+                    const newOpt = new Option(blankOpt.display_label, blankOpt.id, blankOpt.id === prevValue, blankOpt.id === prevValue);
+                    selectEl.add(newOpt);
+                }
+                
+                if (matches.length === 0) {
+                    const noMatchOpt = new Option("No dependency tasks found.", "", false, false);
+                    noMatchOpt.disabled = true;
+                    selectEl.add(noMatchOpt);
+                } else {
+                    matches.forEach(item => {
+                        const opt = item.opt;
+                        const isSelected = opt.id === prevValue;
+                        const newOpt = new Option(opt.display_label, opt.id, isSelected, isSelected);
+                        selectEl.add(newOpt);
+                    });
+                }
+                
+                // Restore selection value (if it was cleared)
+                if (prevValue) {
+                    selectEl.value = prevValue;
+                }
+                
+                updateSummaryCard();
+            });
+            
+            // If validation error rerender preserved search input value, trigger filter initially
+            if (searchInput.value) {
+                searchInput.dispatchEvent(new Event('input'));
+            }
+        }
+    });
+</script>
 {% endblock %}

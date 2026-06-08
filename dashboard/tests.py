@@ -27,7 +27,6 @@ class DashboardReadinessTests(TestCase):
             due_date=self.today + timedelta(days=1),
             status=status,
             priority=priority,
-            weight_percentage=10,
             blocked_by=blocked_by,
         )
 
@@ -60,18 +59,16 @@ class DashboardReadinessTests(TestCase):
 
         status = check_go_status()
         self.assertFalse(status["is_go"])
-        self.assertFalse(status["all_tasks_completed"])
-        self.assertFalse(status["no_critical_pending"])
+        self.assertFalse(status["task_readiness"])
 
     def test_unresolved_dependency_keeps_no_go(self):
         blocker = self.create_task(status="Pending")
-        self.create_task(status="Completed", blocked_by=blocker)
+        self.create_task(status="Completed", priority="Critical", blocked_by=blocker)
         readiness = self.complete_checklist()
         readiness.confirm(self.ceo)
 
         status = check_go_status()
         self.assertFalse(status["is_go"])
-        self.assertFalse(status["dependencies_resolved"])
 
     def test_ceo_can_confirm_and_revoke_readiness_with_notifications(self):
         readiness = self.complete_checklist()
